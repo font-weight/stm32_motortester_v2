@@ -335,11 +335,13 @@ class EventDetector:
     """
     version = DETECTOR_VERSION
 
-    def __init__(self, config: EventConfig, event_capacity: int, *, retention="fixed"):
+    def __init__(self, config: EventConfig, event_capacity: int, *, retention="fixed",
+                 initially_armed=True):
         _require(type(config) is EventConfig, "Нужна явная конфигурация детектора")
         config.__post_init__()
         _require(type(retention) is str and retention in ("fixed", "recent"),
                  "Неизвестный режим хранения событий")
+        _require(type(initially_armed) is bool, "Нужно состояние готовности к порогу")
         _int(event_capacity, 1, MAX_RECENT_EVENTS if retention == "recent" else MAX_EVENTS)
         self.config, self.event_capacity = config, event_capacity
         self.retention = retention
@@ -351,7 +353,7 @@ class EventDetector:
         self._flags = set()
         self._quiet_run = 0
         self._settled = None
-        self._rearmed = True
+        self._rearmed = initially_armed
         self._holdoff_until = 0
         self._rail_ring = bytearray(config.pre_samples)
         self._rail_count = self._ring_position = 0

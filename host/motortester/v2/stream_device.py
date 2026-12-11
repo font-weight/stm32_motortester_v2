@@ -485,11 +485,12 @@ class StreamDeviceBridge(QtCore.QObject):
         return True
 
     def set_search_config(self, config):
-        """Only the next START may use this draft; running owners are immutable."""
+        """Queue a PC-only edit during acquisition, or select the next START settings."""
         status = self.state
-        if (self._closing or self._disconnecting or self.metadata_pending or
+        active = status.phase in ('preview', 'recording')
+        if (self._closing or self._disconnecting or (self.metadata_pending and not active) or
                 status.command_pending or status.stop_pending or status.close_requested or
-                not (status.can_preview or (self.is_device and status.can_open))):
+                not (active or status.can_preview or (self.is_device and status.can_open))):
             return False
         if self.is_device:
             if self.connection is None:
@@ -499,6 +500,8 @@ class StreamDeviceBridge(QtCore.QObject):
         else:
             fs, bits = 50_000, 12
         validate_config(config, fs, bits)
+        if active and config != status.config and not self.controller.change_search(config):
+            return False
         self.search_config = config
         self._search_basis = (fs, bits)
         self.search_reset_notice = ""
@@ -652,6 +655,7 @@ class StreamDeviceBridge(QtCore.QObject):
         with self._display_lock:
             latest, self._latest = self._latest, None
         if (latest is not None and latest.source.revision == status.revision
+                and latest.source.config_revision == status.config_revision
                 and latest.source.revision >= self._minimum_display_revision):
             self.live_ready.emit(latest)
         message = status.error or status.display_error
@@ -674,9 +678,10 @@ class StreamDeviceBridge(QtCore.QObject):
         if self._record_path is not None and not self._metadata_started and status.can_open:
             self._metadata_started = True
             self._metadata_identity = None if bridge is None else bridge.identity
-            # Finalization still owns this attempt. Its accepted controller
-            # snapshot, not a later editor draft, accompanies the raw journal.
-            self._record_search = SearchSnapshot(status.config, status.config_revision)
+            # Reopening the journal starts with the detector at Record admission.
+            # Later screen edits have their own revisions and individual .mtshot snapshots.
+            self._record_search = SearchSnapshot(*(status.recording_search or
+                                                  (status.config, status.config_revision)))
             self._executor = self._executor or ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix="v2-stream-context")
             self._metadata = self._executor.submit(

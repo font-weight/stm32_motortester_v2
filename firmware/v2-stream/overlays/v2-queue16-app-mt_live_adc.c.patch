@@ -1,0 +1,40 @@
+--- a/v2/app/mt_live_adc.c
++++ b/v2/app/mt_live_adc.c
+@@ -63,21 +63,25 @@
+     *out = (mt_live_snapshot){0};
+     if (!valid(b)) { out->acquisition_reason=5u; return; }
+     healthy = clock_ok(b);
+-    (void)mt_adc_dma_stop_snapshot(b->driver, &b->stop_scratch);
++    mt_adc_dma_t *driver = b->driver;
++    mt_adc_dma_result_t result = mt_adc_dma_freeze_ring(driver);
+     if (!clock_ok(b)) healthy=0;
+-    out->hardware_off = b->stop_scratch.hardware_off ? 1u : 0u;
+-    out->acquisition_reason = reason(b->driver->first_fault);
+-    /* The first adapter intentionally leaves wire produced_end unknown.
+-     * Completed DMA transfers do not prove the final ADC/request drain. */
+-    if (!healthy || !out->hardware_off || !b->stop_scratch.dma_end_known) return;
+-    for (i=0u; i<b->stop_scratch.count; ++i) {
++    out->hardware_off = result == MT_ADC_DMA_OK;
++    out->acquisition_reason = reason(driver->first_fault);
++    /* Frozen DMA end counts transfers; the final ADC production end is unknown. */
++    if (!healthy || !out->hardware_off || !driver->stop_captured || !driver->stop_dma_known) return;
++    _Static_assert(MT_ADC_DMA_SAMPLES == MT_LIVE_STOP_RING_SAMPLES, "Stop ring geometry");
++    if (driver->stop_count) {
++        out->frozen_ring = driver->dma_samples;
++        out->frozen_offset = (uint16_t)driver->stop_offset;
++    }
++    for (i=0; i<driver->stop_count; ++i) {
+         unsigned block = i / MT_SAMPLE_QUEUE_BLOCK;
+         unsigned offset = i % MT_SAMPLE_QUEUE_BLOCK;
+-        out->tail[block].first_index = b->stop_scratch.first_sample_index +
+-            (uint64_t)block * MT_SAMPLE_QUEUE_BLOCK;
+-        out->tail[block].codes[offset] = b->stop_scratch.samples[i];
+-        out->tail[block].count = (uint16_t)(offset + 1u);
+-        out->tail_count = block + 1u;
++        out->tail[block].first_index = driver->stop_first_index + (uint64_t)block * MT_SAMPLE_QUEUE_BLOCK;
++        out->tail[block].codes[offset] = driver->dma_samples[(driver->stop_offset+i) % MT_ADC_DMA_SAMPLES];
++        out->tail[block].count = (uint16_t)(offset+1u);
++        out->tail_count = block+1u;
+     }
+ }
+ int mt_live_adc_service(mt_live_adc *b)

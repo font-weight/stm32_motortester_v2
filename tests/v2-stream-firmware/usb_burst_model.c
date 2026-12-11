@@ -23,6 +23,14 @@ static bool nvic[32];
 static void NVIC_EnableIRQ(unsigned n) { nvic[n] = true; }
 static void NVIC_DisableIRQ(unsigned n) { nvic[n] = false; }
 /* CONSTANTS */
+#ifdef MT_TEST_ERR_ACK
+static unsigned last_gate_decision;
+void mt_gate_invalidate(unsigned lifecycle) {(void)lifecycle;}
+void mt_gate_note(unsigned decision,unsigned total,unsigned queued,unsigned budget,
+                  unsigned age,unsigned metadata_valid) {
+    last_gate_decision=decision;
+}
+#endif
 static struct {
     struct {uint16_t reg;} ep[8];
     uint16_t CNTR, FNR, DADDR;
@@ -266,7 +274,53 @@ static void stop_conditions(void) {
     puts("PASS dedicated FIFO source / preserved published transfer / TIM2 modulo65536 wrap");
     puts("PASS 499/500us / invalid timer / progress failure / endpoint / OUT / SETUP / lifecycle arrival / USB error");
 }
+#ifdef MT_TEST_ERR_ACK
+static void sampled_usb_error(void) {
+    armed(384);
+    flags=U_ISTR_ERR|U_ISTR_SOF; /* SOFM disabled: SOF is preserved by rc_w0. */
+    packet();held();
+    CHECK(flags&U_ISTR_SOF);
+    CHECK(state.current==1 && !state.faults && !reset_events && !soft_events);
+#if MT_TEST_ERR_ACK
+    CHECK(!(flags&U_ISTR_ERR) && last_gate_decision==MT_G_HOLD_STATUS);
+    CHECK(mt_usb_fsdev_irq_grant(true)); packet();
+    CHECK(!mt_irq_held && last_gate_decision==MT_G_RESUMED);
+    armed(384);inject_flags=U_ISTR_ERR;packet();held();
+    CHECK((flags&U_ISTR_ERR) && last_gate_decision==MT_G_HOLD_STATUS);
+    inject_flags=0;CHECK(mt_usb_fsdev_irq_grant(true));packet();held();
+    CHECK(!(flags&U_ISTR_ERR) && last_gate_decision==MT_G_HOLD_STATUS);
+    CHECK(mt_usb_fsdev_irq_grant(true));packet();CHECK(!mt_irq_held);
+    armed(384);
+    for(unsigned i=0;i<3;++i) {
+        flags|=U_ISTR_ERR;packet();held();
+        CHECK(!(flags&U_ISTR_ERR) && last_gate_decision==MT_G_HOLD_STATUS);
+        CHECK(mt_usb_fsdev_irq_grant(true));
+    }
+    initialized();CHECK(mt_usb_fsdev_irq_grant(true));
+    flags=U_ISTR_ERR|U_ISTR_RESET|U_ISTR_PMAOVR;stale_lifecycle_denied();
+    CHECK(deliver_irq() && reset_events==1 && state.current==2 && !state.faults);
+    CHECK(!(flags&(U_ISTR_ERR|U_ISTR_RESET|U_ISTR_PMAOVR)));
+    initialized();CHECK(mt_usb_fsdev_irq_grant(true));
+    flags=U_ISTR_ERR|U_ISTR_SUSP;stale_lifecycle_denied();
+    CHECK(deliver_irq() && state.pending_soft && !permitted() && !(flags&U_ISTR_ERR));
+    flags=U_ISTR_ERR|U_ISTR_WKUP;CHECK(mt_usb_fsdev_irq_grant(false));
+    CHECK(deliver_irq() && !state.pending_soft && permitted() && !(flags&U_ISTR_ERR));
+    flags=U_ISTR_ERR|U_ISTR_PMAOVR;CHECK(mt_usb_fsdev_irq_grant(false));
+    CHECK(deliver_irq() && state.faults==MT_USB_EPOCH_PMA_OVERRUN && !permitted());
+    puts("PASS SR sampled ERR holds one IRQ, clean grant resumes, late/recurrent ERR, SOF preservation, reset/suspend/wakeup/PMA");
+#else
+    CHECK((flags&U_ISTR_ERR) && last_gate_decision==MT_G_HOLD_LIFECYCLE);
+    CHECK(mt_usb_fsdev_irq_grant(true));packet();held();
+    CHECK((flags&U_ISTR_ERR) && last_gate_decision==MT_G_HOLD_LIFECYCLE);
+    puts("PASS SQ control reproduces indefinitely latched ERR / held successive packet");
+#endif
+}
+#endif
 int main(void) {
     ctr_quantum();reset_and_overrun();soft_lifecycle();
-    full_and_short();stop_conditions();return 0;
+    full_and_short();stop_conditions();
+#ifdef MT_TEST_ERR_ACK
+    sampled_usb_error();
+#endif
+    return 0;
 }

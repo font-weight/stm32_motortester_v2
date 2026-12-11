@@ -1,0 +1,11 @@
+--- a/v2/platform/mt_stream_progress.c
++++ b/v2/platform/mt_stream_progress.c
+@@ -110,7 +110,7 @@
+     if(d) {
+         if(d->tx_length<=1335u && d->tx_offset<=d->tx_length &&
+            d->batch.count<=1024u && d->batch.phase<=MT_BATCH1024_ABORTED &&
+-           d->queue.used<=8u) {
++           d->queue.used<=MT_SAMPLE_QUEUE_SLOTS) {
+             mt_stream_progress.tx_offset=(uint16_t)d->tx_offset;
+             mt_stream_progress.tx_length=(uint16_t)d->tx_length;
+             mt_stream_progress.stage_count=d->batch.count;

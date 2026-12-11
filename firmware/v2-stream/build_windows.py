@@ -1,4 +1,4 @@
-"""Build V2SK24-byte USB gate diagnostic candidate; never flash hardware."""
+"""Build the V2 streaming firmware and verify its ARM image layout."""
 import argparse
 import hashlib
 import importlib.util
@@ -356,6 +356,21 @@ def main():
             target = out / "patched" / row["target"]
             target.write_bytes(apply_patch((out / row["source"]).read_bytes(),
                 (here / "overlays" / row["patch"]).read_bytes(), row))
+        fifo_fill = json.loads((here / "overlays/fifo-fill-50k.json").read_text("utf-8"))
+        require(fifo_fill["schema"] == "motortester-v2-fifo-fill-50k-overlay-1", "Unexpected 50k FIFO overlay")
+        receipt["v2_overlays"].extend(fifo_fill["patches"])
+        for row in fifo_fill["patches"]:
+            target = out / "patched" / row["target"]
+            target.write_bytes(apply_patch((out / row["source"]).read_bytes(),
+                (here / "overlays" / row["patch"]).read_bytes(), row))
+        for name in ("queue16", "usb-err"):
+            overlay = json.loads((here / "overlays" / (name + ".json")).read_text("utf-8"))
+            require(overlay["schema"] == f"motortester-v2-{name}-overlay-1", "Unexpected " + name + " overlay")
+            receipt["v2_overlays"].extend(overlay["patches"])
+            for row in overlay["patches"]:
+                target = out / "patched" / row["target"]
+                target.write_bytes(apply_patch((out / row["source"]).read_bytes(),
+                    (here / "overlays" / row["patch"]).read_bytes(), row))
         if config["active_profile_enabled"]:
             for name in ("mt_stream_profile.c", "mt_stream_profile.h"):
                 (out / "patched/v2/platform" / name).write_bytes((here / "profile" / name).read_bytes())

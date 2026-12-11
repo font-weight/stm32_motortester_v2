@@ -1,13 +1,16 @@
 """Host search: connector voltage is translated once to canonical raw codes."""
+from dataclasses import replace
+
 from PySide6 import QtCore, QtWidgets
+import pyqtgraph as pg
 
 from .analog_profile import quantize_thresholds
 from .input import UNKNOWN_PROFILE
-from .stream_search import make_config, describe
+from .stream_search import describe, make_config, validate_config
 from .widgets import Knob, SafeSpinBox
 
 
-class StreamSearchControls(QtWidgets.QWidget):
+class StreamSearchControls(QtWidgets.QFrame):
     def __init__(self, dialog, parent=None):
         super().__init__(parent)
         self.dialog = dialog
@@ -15,39 +18,63 @@ class StreamSearchControls(QtWidgets.QWidget):
         self._loading = False
         self._unit = None
         self._factor = 1
+        self._simple_return = False
+        self._timing_dirty = False
         self.dirty = False
+        self.setObjectName("eventSearch")
+        self.setStyleSheet(
+            "QFrame#eventSearch { background: #102632; border: 1px solid #2e5361; border-radius: 8px; }"
+            "QLabel#eventSearchTitle { color: #96f1f3; font-weight: 600; }")
+        self._commit_timer = QtCore.QTimer(self, singleShot=True, interval=280)
+        self._commit_timer.timeout.connect(self.apply_pending)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setSizeConstraint(QtWidgets.QLayout.SizeConstraint.SetMinimumSize)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(5)
+        header = QtWidgets.QHBoxLayout()
+        title = QtWidgets.QLabel("Запуск кадра", objectName="eventSearchTitle")
+        header.addWidget(title, 1)
+        self.auto_button = QtWidgets.QPushButton("Подобрать по сигналу", objectName="primary")
+        self.auto_button.setToolTip(
+            "Найти повторяющиеся импульсы, подобрать уровень и направление. "
+            "В записи откроется первый кадр. В потоке начнётся показ кадров.")
+        self.auto_button.clicked.connect(dialog.pick_search)
+        header.addWidget(self.auto_button)
+        layout.addLayout(header)
         self.fields = QtWidgets.QWidget()
         fields = QtWidgets.QVBoxLayout(self.fields)
         fields.setSizeConstraint(QtWidgets.QLayout.SizeConstraint.SetMinimumSize)
         fields.setContentsMargins(0, 0, 0, 0)
-        knobs = QtWidgets.QHBoxLayout()
-        self.threshold = Knob("Уровень запуска", 0, 4095, 2600, 1, "код")
-        self.holdoff = Knob("Пауза запуска", 0, 1, .002, .001, "мс")
+        fields.setSpacing(5)
+        trigger = QtWidgets.QHBoxLayout()
+        trigger.setSpacing(5)
+        self.threshold = Knob("Порог запуска", 0, 4095, 2600, 1, "код", compact=True)
+        self.holdoff = Knob("Пауза между кадрами", 0, 1, .002, .001, "мс", compact=True)
         self.holdoff.set_display(1000, "мс")
         self.threshold.setToolTip("Порог поиска по исходным кодам ADC12. Входное напряжение пока неизвестно.")
-        self.holdoff.setToolTip("Минимум времени между началами событий. Приём и запись не останавливает.")
+        self.holdoff.setToolTip("Минимальное время между срабатываниями. Помогает пропустить повторный фронт того же импульса.")
         for knob in (self.threshold, self.holdoff):
-            knobs.addWidget(knob)
             knob.changed.connect(self._edited)
-        fields.addLayout(knobs)
-        edges = QtWidgets.QHBoxLayout()
-        self.edge_label = QtWidgets.QLabel("Направление кода")
-        edges.addWidget(self.edge_label)
+        self.edge_label = QtWidgets.QLabel("Порог")
+        self.edge_label.setBuddy(self.threshold.spin)
+        trigger.addWidget(self.edge_label)
+        trigger.addWidget(self.threshold, 1)
         self.rising, self.falling = QtWidgets.QPushButton("↗"), QtWidgets.QPushButton("↘")
         self.edges = QtWidgets.QButtonGroup(self)
         for button, tip in ((self.rising, "Нарастание кода"), (self.falling, "Спад кода")):
             button.setCheckable(True)
+            button.setFixedWidth(35)
+            button.setAccessibleName(tip)
             button.setToolTip(tip)
             self.edges.addButton(button)
-            edges.addWidget(button)
+            trigger.addWidget(button)
             button.clicked.connect(self._edited)
         self.rising.setChecked(True)
-        fields.addLayout(edges)
-        self.advanced_button = QtWidgets.QPushButton("Дополнительно: гистерезис и контекст ▾")
+        fields.addLayout(trigger)
+        self.advanced_button = QtWidgets.QPushButton("Параметры кадра ▾")
         self.advanced_button.setCheckable(True)
+        self.advanced_button.toggled.connect(
+            lambda opened: self.advanced_button.setText("Параметры кадра ▴" if opened else "Параметры кадра ▾"))
         fields.addWidget(self.advanced_button)
         self.advanced = QtWidgets.QWidget()
         form = QtWidgets.QFormLayout()
@@ -56,33 +83,42 @@ class StreamSearchControls(QtWidgets.QWidget):
         self.hysteresis = self._spin(1, 4095, 400, " код", decimals=0)
         self.window = self._spin(.1, 200, 10, " мс")
         self.post = self._spin(0, 200, 3, " мс")
-        self.pre = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
-        self.pre.setRange(1, 90)
-        self.pre.setValue(10)
-        self.pre.valueChanged.connect(self._edited)
-        self.pre_label = QtWidgets.QLabel("Предыстория · 10 %")
-        form.addRow("Гистерезис", self.hysteresis)
-        form.addRow("Предел события", self.window)
-        form.addRow("Хвост после возврата", self.post)
+        self.pre = self._spin(1, 90, 20, " %", decimals=0)
+        form.addRow("Длительность кадра", self.window)
+        form.addRow("До срабатывания", self.pre)
+        form.addRow("Хвост после импульса", self.post)
+        form.addRow("Пауза между кадрами", self.holdoff)
+        form.addRow("Отступ для возврата", self.hysteresis)
         fields.addWidget(self.advanced)
         self.advanced.hide()
         self.advanced_button.toggled.connect(self.advanced.setVisible)
-        fields.addWidget(self.pre_label)
-        fields.addWidget(self.pre)
-        self.window.setToolTip("Максимальная длина контекста события, включая предысторию. Не масштаб графика.")
-        self.post.setToolTip("Хвост после устойчивого возврата за уровень гистерезиса, не после начала импульса.")
+        self.window.setToolTip("Ширина кадра при листании и при первом включении синхронизации. "
+                               "Это также предельная длительность отдельного захвата.")
+        self.pre.setToolTip("Доля кадра слева от линии «Запуск». Больше места справа помогает рассмотреть хвост.")
+        self.post.setToolTip("Сколько сохранить после того, как сигнал вернулся к фону, при одиночном захвате.")
+        self.hysteresis.setToolTip("Насколько сигналу нужно отойти от порога обратно к фону, "
+                                  "прежде чем можно будет поймать новый импульс.")
         layout.addWidget(self.fields)
-        self.apply_button = QtWidgets.QPushButton("Применить поиск")
+        self.apply_button = QtWidgets.QPushButton("Применить сейчас")
         self.apply_button.clicked.connect(self.apply_pending)
-        self.restore_button = QtWidgets.QPushButton("Вернуть параметры файла")
+        form.addRow(self.apply_button)
+        self.restore_button = QtWidgets.QPushButton("Вернуть порог из записи")
         self.restore_button.clicked.connect(self.restore_file)
-        layout.addWidget(self.apply_button)
         layout.addWidget(self.restore_button)
         self.note = QtWidgets.QLabel()
         self.note.setWordWrap(True)
         self.note.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.note.setStyleSheet("color: #a1bccb")
         layout.addWidget(self.note)
+        self.level = pg.InfiniteLine(angle=0, movable=True, pen=pg.mkPen("#528c9a", width=1),
+                                     hoverPen=pg.mkPen("#00dbe1", width=2), label="Порог",
+                                     labelOpts={"position": .94, "color": "#9ac2ca"})
+        self.level.setToolTip("Перетащите линию, чтобы изменить порог запуска.")
+        self.level.setZValue(4)
+        dialog.viewer.plot.addItem(self.level, ignoreBounds=True)
+        self.level.hide()
+        self.level.sigPositionChangeFinished.connect(self._level_dragged)
+        dialog.viewer.plot_drawn.connect(self._show_level)
         dialog.prepare_search = self.apply_pending
         dialog.search_changed.connect(self.refresh)
         if hasattr(dialog, "input_changed"):
@@ -118,8 +154,9 @@ class StreamSearchControls(QtWidgets.QWidget):
         self.window.setValue(config.max_event_samples * 1000 / fs)
         self.post.setValue(config.post_samples * 1000 / fs)
         self.pre.setValue(round(100 * config.pre_samples / config.max_event_samples))
-        self.pre_label.setText(f"Предыстория · {self.pre.value()} %")
         self._loading = False
+        self._simple_return = False
+        self._timing_dirty = False
         self.dirty = False
 
     @property
@@ -143,7 +180,6 @@ class StreamSearchControls(QtWidgets.QWidget):
                 self.threshold.setToolTip(
                     "Порог напряжения на CH1 по выбранной шкале. После округления показывается "
                     "принятый код. Границы шкалы АЦП не являются допустимым напряжением входа.")
-                self.edge_label.setText("Направление напряжения CH1")
                 self.rising.setToolTip("Нарастание напряжения CH1")
                 self.falling.setToolTip("Спад напряжения CH1")
             else:
@@ -153,7 +189,6 @@ class StreamSearchControls(QtWidgets.QWidget):
                 self.hysteresis.setRange(1, high)
                 self.hysteresis.setSingleStep(step)
                 self.threshold.setToolTip("Порог по исходным кодам ADC12. Шкала CH1 не настроена.")
-                self.edge_label.setText("Направление кода")
                 self.rising.setToolTip("Нарастание кода")
                 self.falling.setToolTip("Спад кода")
             self.threshold.set_display(self._factor, self._unit)
@@ -163,21 +198,62 @@ class StreamSearchControls(QtWidgets.QWidget):
     def _edited(self, *_):
         if self._loading:
             return
+        if self.sender() in (self.threshold, self.rising, self.falling):
+            self._simple_return = not self.advanced_button.isChecked()
+        elif self.sender() is self.hysteresis:
+            self._simple_return = False
+        else:
+            self._timing_dirty = True
         self.dirty = True
-        self.pre_label.setText(f"Предыстория · {self.pre.value()} %")
+        self._commit_timer.stop()
         self.refresh()
+
+    def _show_level(self):
+        dlg, viewer = self.dialog, self.dialog.viewer
+        visible = viewer.selection is not None and dlg.search_editable()
+        self.level.setVisible(visible)
+        if visible and not self.level.moving:
+            code = dlg.search_config().threshold_code
+            if self.dirty and self.apply_button.isEnabled():
+                code = self.candidate().threshold_code
+            value = self.input_profile.voltage(code) if viewer.voltage_display else code
+            if self.level.value() != value:
+                self.level.setValue(value)
+
+    def _level_dragged(self, _):
+        if not self.dialog.search_editable():
+            self._show_level()
+            return
+        value = self.level.value()
+        if self.input_profile.configured and not self.dialog.viewer.voltage_display:
+            value = self.input_profile.voltage(value)
+        self.threshold.set_value(value, emit=True)
 
     def candidate(self):
         fs, bits = self.dialog.search_basis()
         threshold, hysteresis, falling = (self.threshold.value,
                                          self.hysteresis.value() / self._factor,
                                          self.falling.isChecked())
+        if self._simple_return:
+            # A short default return distance: four retained code steps.
+            # Display processing has no role in event search.
+            unit = abs(self.input_profile.a) if self.input_profile.configured else 1
+            hysteresis = (16 if bits == 10 else 4) * unit
         if self.input_profile.configured:
             quantized = quantize_thresholds(self.input_profile, threshold, hysteresis,
                                            "below" if falling else "above", bits)
             threshold = quantized.trigger_code
             hysteresis = abs(quantized.trigger_code - quantized.release_code)
             falling = quantized.code_polarity == "below"
+        elif bits == 10:
+            threshold = round(threshold / 4) * 4
+            hysteresis = max(4, round(hysteresis / 4) * 4)
+        if not self._timing_dirty:
+            threshold = round(threshold)
+            config = replace(self.dialog.search_config(), threshold_code=threshold,
+                             release_code=threshold + round(hysteresis) * (1 if falling else -1),
+                             polarity='below' if falling else 'above')
+            return validate_config(config, fs, bits)
         return make_config(fs=fs, retained_bits=bits, threshold=threshold,
                            hysteresis=hysteresis, falling=falling,
                            holdoff_ms=self.holdoff.value * 1000, window_ms=self.window.value(),
@@ -197,7 +273,9 @@ class StreamSearchControls(QtWidgets.QWidget):
             self._loading = False
         editable = dlg.search_editable()
         self.fields.setEnabled(editable)
-        self.restore_button.setVisible(dlg.archive is not None)
+        auto_ready = editable and dlg.search_reader() is not None
+        self.auto_button.setEnabled(auto_ready)
+        self.restore_button.setVisible(dlg.archive is not None and bool(dlg._file_search_revision))
         self.restore_button.setEnabled(editable)
         self.apply_button.setEnabled(editable)
         error = ""
@@ -207,24 +285,16 @@ class StreamSearchControls(QtWidgets.QWidget):
         except ValueError as exc:
             error, details = str(exc), ""
             self.apply_button.setEnabled(False)
-        summary = (f"Порог {config.threshold_code} / возврат {config.release_code} код."
-                   if not error else error)
-        if not error and self.input_profile.configured:
-            profile = self.input_profile
-            fmt = lambda value: f"{value * self._factor:.6g} {self._unit}".replace(".", ",")
-            threshold_v, release_v = profile.voltage(config.threshold_code), profile.voltage(config.release_code)
-            accepted_label = "После округления" if self.dirty else "Применено"
-            summary = (f"{accepted_label}: порог {fmt(threshold_v)} / возврат {fmt(release_v)}; "
-                       f"гистерезис {fmt(abs(threshold_v - release_v))}.\n"
-                       f"Коды: {config.threshold_code} / {config.release_code}.")
-            if self.dirty:
-                summary = (f"Запрошено: {fmt(self.threshold.value)}, "
-                           f"гистерезис {fmt(self.hysteresis.value() / self._factor)}.\n" + summary)
         self.note.setToolTip(details)
-        self.note.setText(("Не применено: " if self.dirty else "") + summary +
-                          "\n" + dlg.search_origin_note())
+        message = error or ("Изменение порога…" if self.dirty else dlg.search_message or dlg.search_origin_note())
+        self.note.setText(message)
+        self.note.setVisible(bool(message))
+        self._show_level()
+        if self.dirty and editable and not error and not self._commit_timer.isActive():
+            self._commit_timer.start()
 
     def apply_pending(self):
+        self._commit_timer.stop()
         dlg = self.dialog
         if not dlg.search_editable():
             return False

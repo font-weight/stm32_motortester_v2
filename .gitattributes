@@ -288,3 +288,10 @@ hardware/v2-input/r53-compact-20261102/** whitespace=cr-at-eol
 *.png binary
 *.zip binary
 *.rar binary
+
+# Keep the measured signal and its original acquisition metadata byte-for-byte.
+examples/ignition/*.mtstream binary
+examples/ignition/*.mtstream.v2.json -text
+
+# These four ST-Link transcripts retain the tool's original spaces and blank lines.
+docs/verification/usb-queue-20261123/**/*.log -whitespace

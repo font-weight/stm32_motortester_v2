@@ -1,0 +1,77 @@
+{
+  "schema": "motortester-v2-queue16-overlay-1",
+  "patches": [
+    {
+      "source": "patched/v2/acquisition/mt_sample_queue.h",
+      "target": "v2/acquisition/mt_sample_queue.h",
+      "patch": "v2-queue16-acquisition-mt_sample_queue.h.patch",
+      "source_sha256": "f96c252c129e8c96df955180fedcb4cc87341651c638899abea15e439399a47a",
+      "patch_sha256": "a2a49e6f9060d4d33d3cbe21f607626fe8ecf956c7c27d426360badaab603d75",
+      "result_sha256": "dd10d299419e4d4406bc4352838c901705e937a5119e2040315b8d2d28db8bd8"
+    },
+    {
+      "source": "patched/v2/acquisition/mt_sample_queue.c",
+      "target": "v2/acquisition/mt_sample_queue.c",
+      "patch": "v2-queue16-acquisition-mt_sample_queue.c.patch",
+      "source_sha256": "7ada308d948457cc5e57d53c79feec7cfa400203da98bb74fb8dff103cfe9896",
+      "patch_sha256": "b6978cbd13085f2037df44b3a4304963eb13ff9ef987fe1423163927d35d2fc5",
+      "result_sha256": "41b5b92d586f764a3ca8f4076906605b696fcd811aef9204d7105095e8b35d29"
+    },
+    {
+      "source": "patched/v2/app/mt_live_adc.h",
+      "target": "v2/app/mt_live_adc.h",
+      "patch": "v2-queue16-app-mt_live_adc.h.patch",
+      "source_sha256": "c0499074a50b7e359a909c4e4146ff7e5ee9f3c876ac262bfcd527765f2cecce",
+      "patch_sha256": "2d30b8c38e55678386ca46ce7d1f1db691b0b4738d96017a0b658907710f19a7",
+      "result_sha256": "c6b82a39a2d4b0fea461cf5bbcf0ccc2d00ee134a04eb09beb4275dc8d71d38f"
+    },
+    {
+      "source": "patched/v2/platform/adc_timer_dma.h",
+      "target": "v2/platform/adc_timer_dma.h",
+      "patch": "v2-queue16-platform-adc_timer_dma.h.patch",
+      "source_sha256": "6efbf2deab099513e9df6654b687cc322e4685053abf53957972d67cc23061a2",
+      "patch_sha256": "b447f181d8b1e23926772cdb5bbd5ede500bc6d85e81052ce58ea59dbb9dc996",
+      "result_sha256": "eb24a358b71c680dac91b545f086bf2ac6cb983e2909e0f4554956f011be473c"
+    },
+    {
+      "source": "patched/v2/platform/adc_timer_dma.c",
+      "target": "v2/platform/adc_timer_dma.c",
+      "patch": "v2-queue16-platform-adc_timer_dma.c.patch",
+      "source_sha256": "a0acc99437cad4cc6fcbee12569f853923ed0d8d5d7a4fdd59a6814b647955df",
+      "patch_sha256": "68cd54237a74e178d10039e629601bab8e0ecdcf343d001feb6fa622c187a045",
+      "result_sha256": "ef6ccd0c22b32a89ff1038f268f7b8c7bf85c0f164d88a2685abc77afdc6b996"
+    },
+    {
+      "source": "patched/v2/protocol/mt_live_device.h",
+      "target": "v2/protocol/mt_live_device.h",
+      "patch": "v2-queue16-protocol-mt_live_device.h.patch",
+      "source_sha256": "cb9651e050f84a686ea6237fbf3b7125e7fd19c323ec638b4591e33de64cb19e",
+      "patch_sha256": "e709f4db100865caa90155662b011105595ac63a1c94b71062230657f2d94690",
+      "result_sha256": "497567bd4dadd0df856d063ab3342ffa8cb5ddd7df7a723cff6d8343d4facffd"
+    },
+    {
+      "source": "patched/v2/app/mt_live_adc.c",
+      "target": "v2/app/mt_live_adc.c",
+      "patch": "v2-queue16-app-mt_live_adc.c.patch",
+      "source_sha256": "c6b4422075a5bc81943be920ea93fff63693a966ad31becb2e34d6d2ee27155a",
+      "patch_sha256": "574301566dd01a0723499b56161b42e67ac488ce03a63b47f14f868e50ed54ea",
+      "result_sha256": "4a1a5b12bc40fb998f4a7abd13dc34441057ebce1b90748a1b6b1053ef754650"
+    },
+    {
+      "source": "patched/v2/protocol/mt_live_device.c",
+      "target": "v2/protocol/mt_live_device.c",
+      "patch": "v2-queue16-protocol-mt_live_device.c.patch",
+      "source_sha256": "96cfa960b6692d985b7b42f9a7cb50dd44126e969f4c22166f8fec6411a6d60e",
+      "patch_sha256": "197353d799ad542a406f746b0a0afe74a3f9a221e96b9d02d11a65e9b7999598",
+      "result_sha256": "eb58cf105386ff2997e0ffa54906cae684987808d2cacb7ab8e117d0ba579699"
+    },
+    {
+      "source": "patched/v2/platform/mt_stream_progress.c",
+      "target": "v2/platform/mt_stream_progress.c",
+      "patch": "v2-queue16-platform-mt_stream_progress.c.patch",
+      "source_sha256": "938666ea04c46583e31173ed741dc3e1f10a38c7fad7db0149718e6242d0c31b",
+      "patch_sha256": "4d5618017da5b52e1f163a2f027657ca1e3f63c344541b0153a3e3fc3d2abd5e",
+      "result_sha256": "a8388d52b772dfe7a3d5bd08e9b267c5512dd1bd2623b62d8eed436c55932fb6"
+    }
+  ]
+}

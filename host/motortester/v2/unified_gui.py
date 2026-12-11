@@ -63,7 +63,7 @@ class MainWindow(QtWidgets.QMainWindow):
         body = QtWidgets.QHBoxLayout()
         body.setSpacing(12)
         layout.addLayout(body, 1)
-        self.panel = UnifiedStreamPanel(self, bridge_factory=bridge_factory)
+        self.panel = UnifiedStreamPanel(self, bridge_factory=bridge_factory, search_settings=self._settings)
         self.panel.setStyleSheet('')
         self.panel.open_button.hide()
         self.stack = QtWidgets.QStackedWidget()
@@ -166,12 +166,12 @@ class MainWindow(QtWidgets.QMainWindow):
         for i, knob in enumerate((self.sweep, self.yscale, self.xposition, self.yposition)):
             grid.addWidget(knob, i // 2, i % 2)
             knob.changed.connect(self.view_changed)
-        side.addLayout(grid)
         self.search = StreamSearchControls(self.panel)
         for knob in (self.sweep, self.yscale, self.xposition, self.yposition,
                      self.search.threshold, self.search.holdoff):
             knob.dial.setFixedSize(64, 64)
         side.addWidget(self.search)
+        side.addLayout(grid)
         autos = QtWidgets.QHBoxLayout()
         self.auto_button = QtWidgets.QPushButton('Автомасштаб')
         self.full_button = QtWidgets.QPushButton('Весь сигнал')
@@ -286,6 +286,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.disconnect_button.setEnabled(self.panel.selection is not None and
                                          self.panel.disconnect_button.isEnabled() and not self._closing)
         self.disconnect_button.setText(self.panel.disconnect_button.text())
+        self.connect_button.setText('К прибору' if self.panel._opening and self.panel.selection is not None
+                                    else 'Подключить')
         self.demo_menu.setEnabled(can_connect and not self._closing)
         self.open_button.setEnabled(can_connect and not self._closing)
         context = self.legacy.recording if self.legacy_active else self.panel.active_context

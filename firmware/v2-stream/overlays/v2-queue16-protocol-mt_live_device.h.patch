@@ -1,0 +1,31 @@
+--- a/v2/protocol/mt_live_device.h
++++ b/v2/protocol/mt_live_device.h
+@@ -2,6 +2,7 @@
+ #define MT_LIVE_DEVICE_H
+ #include "mt_wire.h"
+ #include "mt_batch1024.h"
++#define MT_LIVE_STOP_RING_SAMPLES 1024u
+ #define MT_LIVE_TX_CAPACITY MT_BATCH1024_CAPACITY
+ #include "../acquisition/mt_sample_queue.h"
+ #include "../acquisition/mt_acquisition_profile.h"
+@@ -32,6 +33,11 @@
+     uint16_t acquisition_reason; /* 0 none, or protocol reason 1..6. */
+     unsigned tail_count;         /* 0..8 certified pending DATA128 blocks. */
+     mt_live_tail tail[8];
++    /* Optional lifetime extension for a bounded queue: the verified ring stays
++     * stable through DRAINING and until another acquisition begins. Its values
++     * must exactly match the tail above. Software-only producers may omit it. */
++    const volatile uint16_t *frozen_ring;
++    uint16_t frozen_offset;
+ } mt_live_snapshot;
+ 
+ typedef struct {
+@@ -76,6 +82,8 @@
+ typedef struct {
+     mt_live_io io;
+     mt_sample_queue queue;
++    const volatile uint16_t *frozen_ring;
++    uint16_t frozen_offset, frozen_remaining;
+     mt_live_state state;
+     uint16_t mode,pending_mode,tx_mode;
+     uint8_t revision,pending_revision,tx_revision;

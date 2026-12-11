@@ -5,7 +5,7 @@ from dataclasses import replace
 from PySide6 import QtCore, QtWidgets
 import pyqtgraph as pg
 
-from ..gui_stream import LiveEventIndex, LiveSnapshot
+from ..gui_stream import LiveEventIndex, LiveSnapshot, _HeldReader
 from ..stream_controller import EVENT_CAPACITY
 from ..stream_recording import AttemptReport
 from ..stream_wire import SUPPORTED_SAMPLE_RATES
@@ -13,7 +13,7 @@ from .stream_device import StreamContext, StreamDeviceBridge, default_event_conf
 from .stream_files import open_stream, export_stream
 from .stream_cursors import StreamCursorTool
 from .widgets import STYLE
-from .stream_search import validate_config
+from .stream_search import suggest_pulse_search, validate_config
 from .analog_view import AnalogStreamViewer
 from .analog_profile import profile_description
 from .input import UNKNOWN_PROFILE
@@ -58,6 +58,7 @@ class StreamDialog(QtWidgets.QDialog):
         self._revision = self._handle = None
         self._sent_view = None
         self._paused = self._closing = self.closed = False
+        self._pause_sync = False
         self._opening = False
         self._future = None
         self._operation = None
@@ -69,6 +70,8 @@ class StreamDialog(QtWidgets.QDialog):
         self.prepare_search = None
         self._file_search_config = None
         self._file_search_revision = 0
+        self._live_index_revision = None
+        self.search_message = ""
         layout = QtWidgets.QVBoxLayout(self)
         layout.setSpacing(4)
         self.heading = QtWidgets.QLabel()
@@ -143,8 +146,10 @@ class StreamDialog(QtWidgets.QDialog):
         self.quality = QtWidgets.QLabel("Полнота данных ещё не определена.")
         self.quality.setWordWrap(True)
         layout.addWidget(self.quality)
-        self.sync_button = QtWidgets.QCheckBox("Синхронизация по событию · порог в центре")
-        self.sync_button.setToolTip("Выравнивать новые кадры по настроенному порогу. Приём и запись продолжаются.")
+        self.sync_button = QtWidgets.QPushButton("Кадры по порогу")
+        self.sync_button.setCheckable(True)
+        self.sync_button.setToolTip(
+            "Показывать свежие кадры по одному порогу. Стрелки позволяют удержать кадр и листать доступные импульсы.")
         self.viewer = AnalogStreamViewer(event_config=self.bridge.state.config)
         self.sync_button.toggled.connect(self._toggle_sync)
         self.viewer.sync_changed.connect(self._sync_changed)
@@ -171,8 +176,6 @@ class StreamDialog(QtWidgets.QDialog):
         self.viewer.status_label.hide()
         self.viewer.storage_label.hide()
         self.viewer.event_label.hide()
-        self.viewer.previous_button.setToolTip("Пороговые события — только навигация, без диагноза и времени горения.")
-        self.viewer.next_button.setToolTip(self.viewer.previous_button.toolTip())
         self.viewer.view_requested.connect(self._view_requested)
         self.viewer.plot.hide()
         self.capture = SingleCaptureControls(self)
@@ -256,8 +259,8 @@ class StreamDialog(QtWidgets.QDialog):
         if available_first is None:
             return False
         width = max(1, round(seconds_per_div * 10 * fs))
-        if sync_sweep and viewer.event_sync:
-            return viewer.set_sync_width(width)
+        if sync_sweep and viewer.set_sync_width(width):
+            return True
         available = viewer._end - available_first
         if live:
             from ..gui_stream import DETAIL_SAMPLES
@@ -373,6 +376,7 @@ class StreamDialog(QtWidgets.QDialog):
 
     def _resume(self):
         self._paused = False
+        self._pause_sync = False
         self.pause_button.setText("Пауза просмотра")
         self.viewer._timer.start()
 
@@ -452,6 +456,7 @@ class StreamDialog(QtWidgets.QDialog):
         self._file_search_config = None
         self._file_search_revision = 0
         self._opening = False
+        self.search_message = ""
         self._revision = self._handle = self._sent_view = None
         self._resume()
         self.viewer._reset_source()
@@ -589,20 +594,24 @@ class StreamDialog(QtWidgets.QDialog):
         if isinstance(self.archive, StreamCapture):
             return False
         status = self.bridge.state
-        idle = (not self._closing and not self.busy and not self.bridge.metadata_pending
+        active = status.phase in ('preview', 'recording')
+        idle = (not self._closing and not self.busy and (active or not self.bridge.metadata_pending)
                 and self._record_picker is None and not status.command_pending and not status.stop_pending)
         if self._opening:
             return idle and self.archive is not None and not isinstance(self.archive, AttemptReport)
-        return idle and (status.can_preview or (self.selection is not None and status.can_open
-                        and not status.close_requested and self.bridge.connection is not None))
+        stopped = self.selection is not None and status.can_open and self.bridge.connection is not None
+        return idle and not status.close_requested and (
+            (active and not status.stop_requested) or status.can_preview or stopped)
 
     def search_config(self):
         if self._opening and self._file_search_config is not None:
             return self._file_search_config
         state = self.bridge.state
+        if self.bridge.search_config is not None:
+            return self.bridge.search_config
         if not state.can_preview and state.phase in ('preview', 'recording', 'draining'):
             return state.config
-        return self.bridge.search_config or default_event_config(*self.search_basis())
+        return default_event_config(*self.search_basis())
 
     def original_file_search(self):
         saved = None if self.verified_context is None else self.verified_context.event_search
@@ -615,26 +624,25 @@ class StreamDialog(QtWidgets.QDialog):
             return 'Сохранённые параметры одиночного захвата. Контекст и исходные коды неизменны.'
         if self._opening:
             saved = None if self.verified_context is None else self.verified_context.event_search
-            origin = ("Параметры поиска не сохранены: используется стандартный поиск."
-                      if saved is None else
-                      "Версия алгоритма неизвестна: используется стандартный поиск."
-                      if saved.algorithm_version != DETECTOR_VERSION else
-                      f"Сохранённые параметры поиска, версия {saved.config_revision}.")
             if self._file_search_revision:
-                origin += f" Изменён поиск для просмотра, версия {self._file_search_revision}; файл не изменён."
-            return origin + " Индекс пересчитан от начала файла; первые события могут отличаться от live."
-        prefix = (self.bridge.search_reset_notice + "\n") if self.bridge.search_reset_notice else ""
+                return "Поиск для этой записи · настройки прибора хранятся отдельно."
+            if saved is None or saved.algorithm_version != DETECTOR_VERSION:
+                return "Стандартный порог для этой записи."
+            return "Порог из записи."
         if self.selection is not None and self.bridge.connection is None:
-            return prefix + "Сначала подключитесь и дождитесь согласования частоты. Поиск выполняет ПК."
-        return prefix + ("Программный поиск на ПК. Настройте перед запуском потока."
-                if self.search_editable() else
-                "Параметры фиксированы до остановки потока. Это не аппаратный запуск АЦП.")
+            return "Настройки живого потока появятся после подключения."
+        if self.bridge.state.phase in ('preview', 'recording') and self.bridge.state.config != self.search_config():
+            return "Переключение порога…"
+        return "Поиск в живом потоке" if self.search_editable() else ""
 
     def apply_search(self, config):
         if not self.search_editable():
             return False
         validate_config(config, *self.search_basis())
         if self._opening:
+            if config == self._file_search_config:
+                return True
+            selection = self.viewer.selection
             self._file_search_config = config
             self._file_search_revision += 1
             self.viewer._config = config
@@ -642,10 +650,51 @@ class StreamDialog(QtWidgets.QDialog):
             # load_recording issues a fresh source token: no result from an
             # old scan or cursor read may be published into the new analysis.
             self.viewer.load_recording(self.archive)
-        elif not self.bridge.set_search_config(config):
-            return False
+            if selection is not None:
+                self.viewer.select_range(selection.start, selection.stop)
+        else:
+            changed = config != self.search_config()
+            if not self.bridge.set_search_config(config):
+                return False
+            if changed:
+                self.capture.cancel('Ожидание отменено · порог изменён')
+        self.search_message = ""
         self.search_changed.emit()
         return True
+
+    def search_reader(self):
+        if self.viewer._source_failure:
+            return None
+        if self._opening:
+            return self.archive if self.search_editable() else None
+        snapshot = self.viewer._last_live
+        return _HeldReader(snapshot) if snapshot is not None and snapshot.raw_u16le is not None else None
+
+    def pick_search(self):
+        if not self.search_editable():
+            return
+        reader = self.search_reader()
+        if reader is None:
+            return
+        self.search_message = "Подбираем порог по исходным отсчётам…"
+        self._operation = "search_auto"
+        self._future = self._executor.submit(suggest_pulse_search, reader)
+        self._state(self.bridge.state)
+
+    def _show_search_suggestion(self, config, bounds):
+        if not self.apply_search(config):
+            self.search_message = "Поток изменился. Повторите подбор."
+            return
+        viewer = self.viewer
+        if viewer.voltage_display:
+            bounds = sorted(viewer.input_profile.voltage(code) for code in bounds)
+        viewer.plot.setYRange(*bounds, padding=0)
+        self.search_message = "Порог и направление подобраны."
+        if self._opening:
+            viewer.show_first_frame()
+        elif self.bridge.state.phase in ('preview', 'recording'):
+            self._resume()
+            viewer.set_event_sync(True)
 
     def toggle_pause(self):
         self.capture.cancel('Ожидание отменено: пауза просмотра')
@@ -654,11 +703,14 @@ class StreamDialog(QtWidgets.QDialog):
         if self._paused:
             # Pause ingestion, not the GUI worker pump: held/file zoom still
             # needs completed range jobs to repaint without another gesture.
+            self._pause_sync = self.viewer.event_sync
             self.viewer.hold_current_view()
         self.sync_button.setEnabled(not self._paused and self.bridge.state.phase in ('preview', 'recording'))
         if not self._paused:
             self.viewer._timer.start()
-            self.viewer.follow()
+            if not (self._pause_sync and self.viewer.set_event_sync(True)):
+                self.viewer.follow()
+            self._pause_sync = False
 
     def _display(self, result):
         if self._opening or self._closing:
@@ -675,6 +727,7 @@ class StreamDialog(QtWidgets.QDialog):
             self._revision = source.revision
             self._handle = self.viewer.begin_live(source.identity, event_config=source.config,
                                                   event_config_revision=source.config_revision)
+            self._live_index_revision = source.config_revision
             self.viewer.source_label.setText(
                 ("Программный источник; COM-порт не используется. " if self.selection is None else
                  f"Выбранный порт {self.selection.port}; происхождение: {source.identity.origin}. ") +
@@ -683,6 +736,9 @@ class StreamDialog(QtWidgets.QDialog):
         self.event_frequency.observe(self.bridge, source)
         if self._paused:
             return
+        if self._live_index_revision != source.config_revision:
+            self._live_index_revision = source.config_revision
+            self.viewer.change_live_index(source.config, source.config_revision)
         self.capture.observe(source)
         index = LiveEventIndex(self._handle, source.sequence, source.config_revision,
                                source.config, source.events, source.detector, EVENT_CAPACITY)
@@ -719,8 +775,8 @@ class StreamDialog(QtWidgets.QDialog):
         idle = (not self._closing and not self.busy and not self.bridge.metadata_pending
                 and self._record_picker is None)
         physical = self.selection is not None
-        self.live_button.setEnabled(idle and status.can_preview and (not physical or status.ready))
-        self.record_button.setEnabled(idle and status.can_record and
+        self.live_button.setEnabled(idle and not self._opening and status.can_preview and (not physical or status.ready))
+        self.record_button.setEnabled(idle and not self._opening and status.can_record and
                                       (not physical or status.phase == "preview"))
         if physical:
             can_connect = self._can_connect_here(status)
@@ -758,7 +814,7 @@ class StreamDialog(QtWidgets.QDialog):
         self.pause_button.setEnabled(not self._closing and not self._opening and self._revision is not None)
         sync_available = (not self._closing and not self._opening and not self._paused and
                           status.phase in ('preview', 'recording', 'preparing', 'waiting for boundary') and
-                          self.viewer._last_live is not None)
+                          self.viewer.selection is not None)
         self.sync_button.setEnabled(sync_available)
         if not sync_available:
             self.viewer.set_event_sync(False)
@@ -786,7 +842,7 @@ class StreamDialog(QtWidgets.QDialog):
             text = 'Завершение прежнего соединения перед переподключением…'
         elif self._return_to_device and status.phase == 'negotiating':
             text = 'Новое подключение: проверка возможностей STM32…'
-        elif self.busy:
+        elif self.busy and self._operation != "search_auto":
             text = ('Сохранение захвата…' if self._operation == 'capture_save' else
                     'Проверка файла…' if self._operation in ('open', 'capture_open') else 'Экспорт…')
         elif self.bridge.metadata_pending and status.can_open:
@@ -902,6 +958,7 @@ class StreamDialog(QtWidgets.QDialog):
         if self.busy or self._closing or self.bridge.metadata_pending or not self.bridge.controller.claim_open():
             return False
         self._opening = True
+        self.search_message = ""
         self._revision = self._handle = None
         self.archive = self.verified_context = None
         self._resume()
@@ -934,7 +991,10 @@ class StreamDialog(QtWidgets.QDialog):
         future, self._future = self._future, None
         try:
             result = future.result()
-            if self._operation == 'capture_save':
+            if self._operation == 'search_auto':
+                if not self._closing:
+                    self._show_search_suggestion(*result)
+            elif self._operation == 'capture_save':
                 self.capture.saved(result)
             elif self._operation == 'capture_open':
                 self.archive = result
@@ -994,11 +1054,14 @@ class StreamDialog(QtWidgets.QDialog):
             else:
                 self.file_label.setText("Экспорт завершён: " + result)
         except Exception as exc:
-            self.error_label.setText("Ошибка файла: " + str(exc))
+            if self._operation == 'search_auto':
+                self.search_message = str(exc)
+            else:
+                self.error_label.setText("Ошибка файла: " + str(exc))
             if self._operation == 'capture_save':
                 self.capture.saving = None
                 self.capture.note.setText('Ошибка сохранения; захват остаётся в памяти. Выберите новое имя и повторите.')
-            if self._closing:
+            if self._closing and self._operation != 'search_auto':
                 self._closing = False
                 self.close_cancelled.emit()
         if self._closing:

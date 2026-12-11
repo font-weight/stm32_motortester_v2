@@ -1,0 +1,372 @@
+{
+  "schema": "diploma-chapter2-revised-independent-review-v1",
+  "task": "DIP-V2-02 revision20261130",
+  "date": "2026-11-30",
+  "base_sha": "2b287ac2b9419a49ab75d17b607c0a59d890b83a",
+  "reviewer": "/root/chapter1_critic",
+  "independent_of_author": true,
+  "level": "document and nominal calculation",
+  "verdict": "PASS",
+  "score": 9.755,
+  "score_exact": "9.755",
+  "threshold": 9.5,
+  "rubric": [
+    {
+      "criterion": "C1",
+      "weight": 0.3,
+      "score": 9.8,
+      "basis": "Шесть пометок, native math, поля СКУ и объём18страниц соблюдены; R14 согласован с текстом, шкалой, перечнем и тремя рисунками."
+    },
+    {
+      "criterion": "C2",
+      "weight": 0.2,
+      "score": 9.7,
+      "basis": "Номинальная модель отделена от измерений; сохранены ручное подтверждение режима, 4096/4095, retained10, явные разрывы, округление порогов и отрицательный масштаб."
+    },
+    {
+      "criterion": "C3",
+      "weight": 0.25,
+      "score": 9.8,
+      "basis": "Все18страниц clean лично просмотрены, XML и геометрия сверены, изменённый электрический расчёт независимо воспроизведён без исполнения авторского кода."
+    },
+    {
+      "criterion": "C4",
+      "weight": 0.15,
+      "score": 9.7,
+      "basis": "Исправлены связи и индексы, формулы редактируемы и читаемы; плотные математические страницы и частые переносы остаются небольшим ограничением удобства чтения."
+    },
+    {
+      "criterion": "C5",
+      "weight": 0.1,
+      "score": 9.7,
+      "basis": "Источник, авторские материалы, расчёты и точный финальный рендер связаны хешами; повторная пагинация зависит от указанного Word и шрифтов."
+    }
+  ],
+  "docx_sha256": "85cde0b51699a37e64fcd046952cb9b03ce87ff6e8e9361b5446797352641908",
+  "frozen_candidate": "C:\\Users\\Alexandr\\Desktop\\New folder\\универ\\мотортестер 2\\build\\diploma-chapter2-revision-20261130\\clean.docx",
+  "intended_delivery": "C:\\Users\\Alexandr\\Desktop\\New folder\\универ\\мотортестер 2\\готовые документы\\Раздел 2_Мотортестер_V2_исправленный.docx",
+  "delivery_copy_checked": true,
+  "open_findings": [],
+  "open_P0": 0,
+  "open_P1": 0,
+  "all_final_pages_personally_viewed": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
+  "integrity": {
+    "result": "PASS",
+    "math_objects": 82,
+    "numbered_equations": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "display_equation_paragraphs": 32,
+    "tables": 6,
+    "figures": 10,
+    "sections_margins_mm": [
+      [
+        35.013194444444444,
+        10.001249999999999,
+        20.002499999999998,
+        20.002499999999998
+      ],
+      [
+        35.013194444444444,
+        10.001249999999999,
+        20.002499999999998,
+        20.002499999999998
+      ],
+      [
+        35.013194444444444,
+        10.001249999999999,
+        20.002499999999998,
+        20.002499999999998
+      ]
+    ],
+    "headings": 11,
+    "all_six_note_conditions_pass": true,
+    "clean_changed_raster_pages_vs_ready": [
+      8
+    ],
+    "pages": 18,
+    "source_sha256": "4a54ed82269c1f1fd0d517910036ab38ba529ebed27ebd85ccbd54109a3a0bae",
+    "docx_sha256": "85cde0b51699a37e64fcd046952cb9b03ce87ff6e8e9361b5446797352641908",
+    "pdf_sha256": "e916b8e2e916d67275e7a1326de807a55bab08a9ff0dc4d2ca457f4dcdc069ce"
+  },
+  "independent_math": {
+    "K": 18.359349593495935,
+    "Rg_Ohm": 391.71974522292993,
+    "feedback_tau_s": 6.8e-07,
+    "feedback_pole_Hz": 234051.38689984608,
+    "modes": {
+      "DC_WIDE": {
+        "G": 0.036983582897348,
+        "U0_V": 1.6598232004329785,
+        "a_V_per_code": 0.02178437023628049,
+        "b_V": -44.88,
+        "step12_mV": 21.784370236280488,
+        "step10_mV": 87.13748094512195,
+        "upper_halfpower_Hz": 17840.292665984052,
+        "sampled_dB_max_difference": 7.105427357601002e-15
+      },
+      "AC_WIDE": {
+        "G": 0.03663767425235315,
+        "U0_V": 1.7235668789808918,
+        "a_V_per_code": 0.021990043826219514,
+        "b_V": -47.0435668789809,
+        "step12_mV": 21.990043826219512,
+        "step10_mV": 87.96017530487805,
+        "upper_halfpower_Hz": 17839.57931252833,
+        "sampled_dB_max_difference": 6.661338147750939e-15
+      },
+      "AC_SENSITIVE": {
+        "G": 0.6726438698915762,
+        "U0_V": 1.7235668789808918,
+        "a_V_per_code": 0.0011977572361283324,
+        "b_V": -2.562376550400607,
+        "step12_mV": 1.1977572361283324,
+        "step10_mV": 4.79102894451333,
+        "upper_halfpower_Hz": 17811.92797754924,
+        "sampled_dB_max_difference": 5.329070518200751e-15
+      }
+    },
+    "method": "Independent two-node complex Kirchhoff solve + ideal feedback impedance + SK transfer, not importing author script",
+    "physical_measurements": false
+  },
+  "notes_closed": [
+    {
+      "original_all_paragraph_index": 0,
+      "condition": "Пустая строка после названия главы",
+      "closed": true
+    },
+    {
+      "original_all_paragraph_index": 1,
+      "condition": "Пустая строка перед подразделом и отсутствие отступа после его названия",
+      "closed": true
+    },
+    {
+      "original_all_paragraph_index": 5,
+      "condition": "Пустая строка перед названием и после каждой таблицы",
+      "closed": true
+    },
+    {
+      "original_all_paragraph_index": 27,
+      "condition": "Пустые строки вокруг формул",
+      "closed": true
+    },
+    {
+      "original_all_paragraph_index": 65,
+      "condition": "Пустые строки вокруг подписей рисунков",
+      "closed": true
+    },
+    {
+      "original_all_paragraph_index": 94,
+      "condition": "Общий узел R15/R16/S2.3 показан с точкой и согласован с пояснением",
+      "closed": true
+    }
+  ],
+  "new_required_corrections_closed": [
+    {
+      "item": "Левое поле книжной секции исходника30мм",
+      "resolution": "В clean все3секции имеют35/10/20/20мм по сводке СКУ."
+    },
+    {
+      "item": "Буквальные подчёркивания заголовков таблицы2.4",
+      "resolution": "В clean нижние индексы; изменена только страница8 относительно ready, остальные17PNGтождественны."
+    }
+  ],
+  "limits": [
+    "No hardware, GUI, firmware or CAD tests; no new physical measurements.",
+    "Math assumes ideal linear opamps, nominal R/C, C10=C11=100pF, assumed Csum20pF and nominal3.3V; physical C11 reports87pF are not used as schematic nominal.",
+    "Full existing bibliography not reopened online in this editorial revision; previously checked sources remain unchanged.",
+    "Native Word export and packaged-render PNG are supplied by author; critic inspected results but did not re-export.",
+    "Existing PCB CAD clearance limitations are outside document acceptance; no fabrication or safety approval."
+  ],
+  "files": [
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\source.docx",
+      "sha256": "4a54ed82269c1f1fd0d517910036ab38ba529ebed27ebd85ccbd54109a3a0bae",
+      "size": 2271719
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\clean.docx",
+      "sha256": "85cde0b51699a37e64fcd046952cb9b03ce87ff6e8e9361b5446797352641908",
+      "size": 2018583
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\clean.pdf",
+      "sha256": "e916b8e2e916d67275e7a1326de807a55bab08a9ff0dc4d2ca457f4dcdc069ce",
+      "size": 1051078
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\author-evidence.json",
+      "sha256": "995c724f2f29f96f6e1109f1d926c7684a6f63c1ef537244a33f7dcc28014ccd",
+      "size": 490
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\revise.py",
+      "sha256": "a407d47864b0cc456a37784882b6da634abbbff36a1834c730f745a4fd285708",
+      "size": 18394
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\check.py",
+      "sha256": "8bfc86e968b33bcdfc6d62e15daed7dc332fa4d3b91c00967f719ebe99e48d02",
+      "size": 4101
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\hardware\\hardware-calculation-r14-6k8.json",
+      "sha256": "a66cd41859ffc10ea81d222244bba6e15ca656b782a87095cd26981c4c72fc1e",
+      "size": 13363
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\hardware\\recalculate_r14_6k8.py",
+      "sha256": "8caff813b5c503eaceca32f13c29d38bc4998cdb369fbfc3fa0b0f4d67762ce3",
+      "size": 15707
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\hardware\\frequency-response-r53-r14-6k8.png",
+      "sha256": "53fd356b3aec1573612c40b1d771e225be4069120387a0e998d130aa48f8f6fe",
+      "size": 232164
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\gain-diagrams\\gain.png",
+      "sha256": "51c866b4817ad88590d8e777cd57cff6fbd5d48a3050cbe8f9a641b34a7cb332",
+      "size": 37170
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\gain-diagrams\\r51-fragment-1-input-gain.png",
+      "sha256": "f487d5f50bdced299222e08fbdf460c3a6802472b8caf53032a80d5f60e1c245",
+      "size": 134007
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\gain-diagrams\\revision-check.json",
+      "sha256": "45afcb2f9fee956105afe24d642d001099f0b306dfc1a1af1068116a22ad2c92",
+      "size": 1695
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-1.png",
+      "sha256": "1befa2d3da7f609b71b9fda8ba89c632f085bb9079f0ab4662df03ee58a78377",
+      "size": 424732
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-2.png",
+      "sha256": "bd605f6ce70d224124816d30d2482f1c34a5f22f82203b3fff589572bcc72e35",
+      "size": 262261
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-3.png",
+      "sha256": "0bf73bc93d411db52c062ff3242d631a5b74e3100c2d2cc3ef78c0dd88ebc018",
+      "size": 213696
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-4.png",
+      "sha256": "6eb76061297068ca017fadcdf4e2cc90e61c02b9f172451d17e926b17532c94c",
+      "size": 340957
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-5.png",
+      "sha256": "92388d874a67d4113d00a9ddc777e7cf825d7d8f9e5f7c9ecf1ffa74eb8bc0ad",
+      "size": 287026
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-6.png",
+      "sha256": "f7b5f90428c026752e35f1d8a8413f89313b4e074b48ef2caf1d4c54cca3a5e3",
+      "size": 373222
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-7.png",
+      "sha256": "dbe21a5e6cce6aa1dedff2fc61a405bfbdd75b9a6cfc0fa6660c58160535c50a",
+      "size": 317007
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-8.png",
+      "sha256": "851724632b6e6cbbcaff0df81e80558d15798193a3c2b79ce2ae5f9e02aeb256",
+      "size": 296644
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-9.png",
+      "sha256": "c5a6bcd9638ff12fb5ea5e85449226cd0170061f726f5280010c31ac755638a7",
+      "size": 329689
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-10.png",
+      "sha256": "fcb7ae0da2507629e0cea12f0bbe7ee819fb835b36775b9a89d7237b42f1e71f",
+      "size": 275303
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-11.png",
+      "sha256": "68f80acac9ec6b6b98570a2f14796e685b92f42c28c9823fd8973b11b2fbd359",
+      "size": 338853
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-12.png",
+      "sha256": "061606ff51bdfcd8fa791084e31a19719c8535af1a55f3881d76330be7361f9c",
+      "size": 316568
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-13.png",
+      "sha256": "a255c3d06b6f75bba6fe79804bc59e7491d89f51f8a3d83a7fe934388b06487c",
+      "size": 343894
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-14.png",
+      "sha256": "207725cdf6b8fe28b44a8f9d873719a1d2cb0ac4a0242f6f9f79991d0bd7ee40",
+      "size": 409010
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-15.png",
+      "sha256": "1255022c5a35f64cfc92c2886d47d0fc905691300c879cfd24582b224b12a2c0",
+      "size": 348008
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-16.png",
+      "sha256": "c2838e6401e8e75f2f32decdbfd491f277ab567db56838f17dcc902bf4b6d4ad",
+      "size": 403410
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-17.png",
+      "sha256": "7aec9c7c072680089cf263d31019b357c17c627051e32034b72eadcda5c504db",
+      "size": 104117
+    },
+    {
+      "path": "build\\diploma-chapter2-revision-20261130\\render-clean\\page-18.png",
+      "sha256": "b1448ed128b6f3037b128fa673f8fc649ebef77950b696ebfed7b671d5478544",
+      "size": 85830
+    },
+    {
+      "path": "готовые документы\\Раздел 2_Мотортестер_V2_исправленный.docx",
+      "sha256": "85cde0b51699a37e64fcd046952cb9b03ce87ff6e8e9361b5446797352641908",
+      "size": 2018583
+    }
+  ]
+}

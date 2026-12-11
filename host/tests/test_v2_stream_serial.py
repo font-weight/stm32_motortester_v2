@@ -260,7 +260,7 @@ class V2StreamSerialTests(unittest.TestCase):
         self.assertEqual(context.context.channel_name, "Сохранённый CH1")
         self.assertEqual(context.connection, bridge.connection)
         self.assertEqual(context.connection.accounting_domain, "unknown")
-        self.assertEqual(json.loads(companion_path(path).read_text("utf-8"))["format_version"], 2)
+        self.assertEqual(json.loads(companion_path(path).read_text("utf-8"))["format_version"], 5)
         # A prepared-source revision must remain displayable after explicit START.
         self.wait(lambda: bool(bridge.frames))
         self.assertEqual(bridge.frames[0].source.revision, bridge.state.revision)

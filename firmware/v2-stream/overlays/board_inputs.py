@@ -17,11 +17,11 @@ def generate(raw):
     if set(config) != expected or config["schema"] != "motortester-v2-stream-build-1":
         raise ValueError("Unsupported V2 build configuration")
     fixed = {
-        "firmware_build": 0x5632534E, "flash_bytes": 65536, "ram_bytes": 20480,
+        "firmware_build": 0x56325352, "flash_bytes": 65536, "ram_bytes": 20480,
         "cdc_tx_fifo_bytes": 384, "cdc_tx_transfer_bytes": 384,
         "usb_tx_burst_packets": 6, "usb_tx_burst_limit_us": 500,
         "nominal_sample_rate_hz": 100000, "adc_sample_cycles_x2": 83, "acquisition_modes": [1,2,3,4,5],
-        "dma_samples": 1024, "data_samples": 128, "queue_slots": 8,
+        "dma_samples": 1024, "data_samples": 128, "queue_slots": 16,
         "stack_reserve_bytes": 8192, "assumed_hse_hz": 8000000,
         "assumed_hse_mode": "crystal", "assumed_fixed_usb_pullup": True,
         "board_assumptions_verified": False, "clock_poll_budget": 1000000,

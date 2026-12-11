@@ -6,12 +6,15 @@ No acquisition command, automatic spark boundary, or diagnosis is produced.
 """
 import math
 from statistics import median
+from threading import Event
 
 from PySide6 import QtCore, QtWidgets
 import pyqtgraph as pg
 
 from .measurement_ui import MeasurementRunner
 from .ringdown import MAX_RINGDOWN_SAMPLES, read_ringdown, suggest_ringdown
+from .ringdown_detection import detect_damped_tails
+from .stream_capture import StreamCapture
 
 
 def _time_text(seconds):
@@ -32,10 +35,17 @@ class RingdownControls(QtWidgets.QWidget):
         self._revision = 0
         self.result = self.suggestion = None
         self.series = {}
+        self.detected_report = None
+        self._show_detection = False
+        self._detection_message = ''
+        self._detection_cancel = Event()
         self._message = 'Выделите колебания после основного импульса и нажмите «Рассчитать».'
         self.runner = MeasurementRunner(self)
         self.runner.ready.connect(self._completed)
         self.runner.failed.connect(self._failed)
+        self.detection_runner = MeasurementRunner(self)
+        self.detection_runner.ready.connect(self._detection_completed)
+        self.detection_runner.failed.connect(self._detection_failed)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
@@ -51,12 +61,20 @@ class RingdownControls(QtWidgets.QWidget):
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(3)
         buttons = QtWidgets.QHBoxLayout()
+        self.detect_button = QtWidgets.QPushButton('Проверить запись', objectName='primary')
+        self.detect_button.setStyleSheet(
+            'QPushButton#primary:disabled { background: #13232e; color: #647d8b; border-color: #233c49; }')
+        self.detect_button.setToolTip('Найти короткие затухающие отклики после импульсов по исходным отсчётам.')
+        self.example_button = QtWidgets.QPushButton('Показать хвост')
+        self.example_button.setToolTip('Приблизить отмеченный хвост выбранного кадра.')
+        self.example_button.hide()
         self.propose_button = QtWidgets.QPushButton('Предложить участок')
         self.calculate_button = QtWidgets.QPushButton('Рассчитать')
         self.add_button = QtWidgets.QPushButton('Добавить в серию')
         self.propose_button.setToolTip('Найти расчётного кандидата внутри видимого участка. Осмотрите его перед расчётом.')
         self.add_button.setToolTip('До 20 пригодных выбранных событий этого источника; повтор заменяет результат события.')
-        for button in (self.propose_button, self.calculate_button, self.add_button):
+        for button in (self.detect_button, self.example_button,
+                       self.propose_button, self.calculate_button, self.add_button):
             buttons.addWidget(button)
         buttons.addStretch(1)
         body.addLayout(buttons)
@@ -76,15 +94,22 @@ class RingdownControls(QtWidgets.QWidget):
         self.peaks_item = pg.ScatterPlotItem(size=8, symbol='o', pen=pg.mkPen('#d6ffe1'),
                                              brush=pg.mkBrush('#59b982'))
         self.peaks_item.setZValue(18)
+        self.detection_region = pg.LinearRegionItem((0, 1), movable=False,
+            brush=pg.mkBrush(70, 185, 120, 35), pen=pg.mkPen('#8ce2a8', width=1))
+        self.detection_region.setZValue(8)
         viewer.plot.addItem(self.region, ignoreBounds=True)
         viewer.plot.addItem(self.peaks_item, ignoreBounds=True)
+        viewer.plot.addItem(self.detection_region, ignoreBounds=True)
         self.region.hide()
         self.peaks_item.hide()
+        self.detection_region.hide()
         self.region.sigRegionChanged.connect(self._region_moved)
         self.toggle.toggled.connect(self._toggle)
         self.propose_button.clicked.connect(self.propose)
         self.calculate_button.clicked.connect(self.calculate)
         self.add_button.clicked.connect(self.add_to_series)
+        self.detect_button.clicked.connect(self.detect)
+        self.example_button.clicked.connect(self.show_detected_tail)
         viewer.inspection_reset.connect(self.reset)
         viewer.source_reset.connect(self.source_reset)
         viewer.plot_drawn.connect(self.refresh_display)
@@ -142,6 +167,7 @@ class RingdownControls(QtWidgets.QWidget):
         self.body.setVisible(enabled)
         if not enabled:
             self.reset()
+            self.detection_region.hide()
         elif self._bind_reader():
             selection = self.viewer.selection
             if self._reader.first_sample_index <= selection.start < selection.stop <= self._reader.end_sample_index:
@@ -166,7 +192,17 @@ class RingdownControls(QtWidgets.QWidget):
 
     def source_reset(self):
         self.series.clear()
+        self._cancel_detection()
+        self.detected_report = None
+        self._show_detection = False
+        self._detection_message = ''
+        self.detection_region.hide()
         self.reset()
+        self.refresh_display()
+
+    def _cancel_detection(self):
+        self._detection_cancel.set()
+        self.detection_runner.cancel()
 
     def set_indices(self, start, stop):
         """Set the explicit half-open original interval; no sample is edited."""
@@ -213,6 +249,8 @@ class RingdownControls(QtWidgets.QWidget):
         return self._submit('calculate', *self._indices)
 
     def _submit(self, kind, start, stop):
+        self._show_detection = False
+        self.detection_region.hide()
         self.runner.cancel()
         self._revision += 1
         self._operation = kind
@@ -228,6 +266,134 @@ class RingdownControls(QtWidgets.QWidget):
         self._show_result()
         self.add_button.setEnabled(False)
         return True
+
+    def detect(self):
+        viewer = self.viewer
+        recording = viewer._recording
+        if recording is None or not self.toggle.isChecked() or viewer._source_failure:
+            return False
+        self.reset()
+        self._cancel_detection()
+        self.detected_report = None
+        self._show_detection = True
+        if viewer._scan is not None:
+            self._detection_message = 'Подождите, пока программа найдёт кадры, и повторите проверку.'
+        elif not viewer._events:
+            self._detection_message = 'Кадры не найдены. Используйте «Подобрать по сигналу» и повторите проверку.'
+        else:
+            events = viewer._events
+            single = isinstance(recording, StreamCapture)
+            cancel = self._detection_cancel = Event()
+            self.detection_runner.submit(self._token(), lambda: detect_damped_tails(
+                recording, events, single_frame=single, stop_requested=cancel.is_set))
+            self._detection_message = 'Проверяем затухание по исходным отсчётам…'
+        self.refresh_display()
+        return True
+
+    def _detection_completed(self, report):
+        self._detection_message = ''
+        self.detected_report = report
+        if self._show_detection and self.toggle.isChecked():
+            self.show_detected_tail()
+        self.refresh_display()
+
+    def _detection_failed(self, message):
+        self._detection_message = 'Проверка прервана. ' + message
+        self.viewer._latch_source_failure(self._detection_message)
+        self.refresh_display()
+
+    def show_detected_tail(self):
+        viewer, report = self.viewer, self.detected_report
+        tail = self._tail_to_show()
+        if tail is None or viewer._source_failure:
+            return
+        if viewer._event != tail.event:
+            viewer._select_event(tail.event)
+        lead = round(max(tail.period_samples, .00012 * report.fs_hz))
+        end = tail.peaks[-1][0] + 2 * lead
+        viewer.select_range(max(viewer._first, tail.peaks[0][0] - lead), min(end, viewer._end))
+        voltages = self._project_codes(code for _, code in tail.peaks)
+        low, high = min(voltages), max(voltages)
+        pad = .15 * (high - low)
+        viewer.plot.setYRange(low - pad, high + pad, padding=0)
+        self._show_detection = True
+        self.refresh_display()
+
+    def _project_codes(self, codes):
+        viewer = self.viewer
+        if viewer.voltage_display:
+            profile = viewer.input_profile
+            return [profile.a * code + profile.b for code in codes]
+        return list(codes)
+
+    def _plot_peaks(self, peaks):
+        viewer = self.viewer
+        visible = tuple((index, code) for index, code in peaks
+                        if viewer.selection.start <= index < viewer.selection.stop)
+        xs = [(index - viewer._display_origin) / viewer._identity[3] for index, _ in visible]
+        self.peaks_item.setData(xs, self._project_codes(code for _, code in visible))
+        self.peaks_item.setVisible(bool(xs))
+
+    def _draw_detection(self):
+        viewer = self.viewer
+        self.region.hide()
+        self.peaks_item.hide()
+        self.detection_region.hide()
+        report = self.detected_report
+        if (report is None or viewer._event is None or viewer.selection is None
+                or viewer.selection.start != viewer._display_origin or viewer._source_failure):
+            return
+        frame = self._displayed_frame()
+        tail = frame.tail if frame else None
+        if tail is None:
+            return
+        first, last = tail.peaks[0][0], tail.peaks[-1][0]
+        if last < viewer.selection.start or first >= viewer.selection.stop:
+            return
+        origin = viewer._display_origin
+        self.detection_region.setRegion(((first - origin) / report.fs_hz, (last - origin) / report.fs_hz))
+        self.detection_region.show()
+        self._plot_peaks(tail.peaks)
+
+    def _displayed_frame(self):
+        event = self.viewer._event
+        if event is not None and self.detected_report is not None:
+            return self.detected_report.frame_at(event.trigger_index)
+        return None
+
+    def _tail_to_show(self):
+        if self.detected_report is not None and self.viewer._event is None:
+            return self.detected_report.example
+        frame = self._displayed_frame()
+        return frame.tail if frame else None
+
+    def _detection_readout(self, report):
+        frame = self._displayed_frame()
+        if report.single_frame and report.frames:
+            frame = report.frames[0]
+        detail = ''
+        positive = bool(report.candidates)
+        if frame is not None:
+            positive = frame.tail is not None
+            detail = f'Кадр {frame.event.ordinal + 1} · '
+            if positive:
+                codes = tuple(code for _, code in frame.tail.peaks)
+                swings = ' → '.join(str(abs(right - left)) for left, right in zip(codes, codes[1:]))
+                detail += f'затухание обнаружено · размах {swings} кодов.'
+            elif frame.reason:
+                detail += f'проверка недоступна · {frame.reason}.'
+            else:
+                detail += 'затухание не подтверждено.'
+        if report.single_frame:
+            summary = ''
+        elif report.checked:
+            summary = f'В записи · {report.candidates} из {report.checked} проверенных кадров с затуханием.'
+        else:
+            summary = 'В записи нет пригодных кадров для проверки.'
+        if report.skipped and not report.single_frame:
+            summary += f' Кадров без оценки — {report.skipped}.'
+        return detail or summary, ' '.join(filter(None, (
+            summary if detail else '', 'Состояние катушки требует отдельной проверки.'))), positive
 
     def _completed(self, result):
         if not self._valid_bound():
@@ -298,8 +464,18 @@ class RingdownControls(QtWidgets.QWidget):
             note = summary + (' · ' + result.warning if result is not None and result.warning else '')
         elif result is not None and result.available and self._series_event_key() is None:
             note += ' Ручной участок без выбранного события в серию не добавляется.'
+        positive = False
+        if self._show_detection:
+            report = self.detected_report
+            line, note = self._detection_message, ''
+            if report is not None:
+                line, note, positive = self._detection_readout(report)
+        self.readout.setStyleSheet('color: #a9e8c3' if positive else '')
         self.readout.setText(line + ('\n' + note if note else ''))
         interval = '' if self._indices is None else f'Исходный полуинтервал {self._indices}. '
+        if self._show_detection:
+            self.readout.setToolTip('На графике отмечены исходные вершины выбранного хвоста.')
+            return
         self.readout.setToolTip(interval +
             'τ — время уменьшения амплитуды в e≈2,72 раза; Aслед/Aпред — отношение амплитуд '
             'последовательных пиков одной полярности. Не длительность искры. '
@@ -310,6 +486,10 @@ class RingdownControls(QtWidgets.QWidget):
 
     def refresh_display(self, *_):
         available = self._available()
+        if self.viewer._source_failure and self._show_detection:
+            self._cancel_detection()
+            self.detected_report = None
+            self._detection_message = 'Исходные данные для проверки недоступны.'
         self.toggle.setEnabled(available or self.toggle.isChecked())
         if self._reader is not None and not self._valid_bound():
             self.reset()
@@ -318,7 +498,15 @@ class RingdownControls(QtWidgets.QWidget):
         self.calculate_button.setEnabled(bound and self._indices is not None)
         self.add_button.setEnabled(bound and self.result is not None and self.result.available
                                    and self._series_event_key() is not None)
-        if bound and self._indices is not None:
+        file_check = self.viewer._recording is not None and not self.viewer._source_failure
+        self.detect_button.setVisible(file_check)
+        # After cancel(), a running read can finish while the new file queues its check.
+        check_pending = self.detection_runner.key is not None and self.detection_runner.busy
+        self.detect_button.setEnabled(file_check and not check_pending)
+        self.example_button.setVisible(file_check and self._tail_to_show() is not None)
+        if self._show_detection and self.toggle.isChecked():
+            self._draw_detection()
+        elif bound and self._indices is not None:
             p, reader = self.viewer, self._reader
             fs, origin = reader.identity.nominal_fs_hz, p._display_origin
             self._moving = True
@@ -330,17 +518,7 @@ class RingdownControls(QtWidgets.QWidget):
             finally:
                 self._moving = False
             if self.result is not None and self.result.available:
-                profile = getattr(p, 'input_profile', None)
-                volts = profile is not None and profile.configured and not p.raw_display
-                xs, ys = [], []
-                for relative, code in self.result.peaks:
-                    index = self._indices[0] + relative
-                    if p.selection.start <= index < p.selection.stop:
-                        xs.append((index-origin)/fs)
-                        # Plot ordinates stay in volts even when its axis says mV.
-                        ys.append(profile.a*code+profile.b if volts else code)
-                self.peaks_item.setData(xs, ys)
-                self.peaks_item.setVisible(bool(xs))
+                self._plot_peaks((self._indices[0] + relative, code) for relative, code in self.result.peaks)
         self._show_result()
 
     def shutdown(self):
@@ -348,5 +526,7 @@ class RingdownControls(QtWidgets.QWidget):
         self.series.clear()
         self.reset()
         self.runner.shutdown()
+        self._cancel_detection()
+        self.detection_runner.shutdown()
         self.toggle.setEnabled(False)
         self.propose_button.setEnabled(False)

@@ -1,0 +1,53 @@
+--- a/app/mt_live_runtime.c
++++ b/app/mt_live_runtime.c
+@@ -104,22 +104,40 @@
+        (!bytes && length) || length>384u)return SIZE_MAX;
+     if(!length || !mt_usb_bridge_app_enter(&scope))return 0;
+     if(!usable(r)) { mt_usb_bridge_leave(&scope); return 0; }
+-    /* The sole foreground writer already holds the core's IRQ/epoch guard.
+-     * Do not publish a partial next frame: a CDC completion could otherwise
+-     * arm that fragment before its remainder is admitted. Insufficient room
+-     * means known zero acceptance and leaves FIFO/core prefix unchanged. */
+-    if(tud_cdc_n_write_available(0)<length) {
++    /* Only the foreground can move bytes through the CDC FIFO. The core holds
++     * its IRQ guard through this write and the offset/sequence update. */
++    _Static_assert(CFG_TUD_CDC_TX_BUFSIZE == 384 && CFG_TUD_CDC_TX_EPSIZE == 384,
++                   "DATA coalescing requires a FIFO holding one full USB transfer");
++    size_t available = tud_cdc_n_write_available(0);
++    size_t write_length = length;
++    if (available < length) {
++        const mt_live_device *d = &r->device;
++        /* A complete 128-sample CH1 frame usually contains 307 bytes. Fill the
++         * next transfer to 384 (six 64-byte USB packets), once the active transfer
++         * has fetched every one of its bytes from this shared FIFO. A DMA half
++         * adds four blocks; intervene only for backlog beyond that. Keep at least
++         * one full USB packet on each side, and take the entire tail next time. */
++        if (d->state == MT_LIVE_STREAMING && d->mode == 1u && d->tx_mode == 1u &&
++            d->revision == 3u && d->tx_revision == 3u && d->tx_type == 152u &&
++            d->tx_count == 128u && d->tx_offset == 0u && d->queue.used > 4u &&
++            d->tx_length == length && !d->want_start && !d->want_caps &&
++            !d->want_error && !d->want_end && !d->want_ack && !d->stop_seen &&
++            available >= 64u && length - available >= 64u &&
++            mt_usb_fsdev_cdc_in_fully_staged()) {
++            write_length = available;
++        } else {
+ #if CFG_MT_PROGRESS_TRACE /* N_PROGRESS */
+-        if(r->device.tx_type==152u)mt_progress_zero_space();
+-#endif
+-        mt_usb_bridge_leave(&scope); return 0;
++            if(r->device.tx_type==152u)mt_progress_zero_space();
++#endif
++            mt_usb_bridge_leave(&scope); return 0;
++        }
+     }
+     r->writer_active=1;
+-    accepted=tud_cdc_n_write(0,bytes,(uint32_t)length);
++    accepted=tud_cdc_n_write(0,bytes,(uint32_t)write_length);
+     r->writer_active=0;
+     mt_usb_bridge_leave(&scope);
+     /* An epoch loss after the copy never erases a known positive acceptance. */
+-    return accepted;
++    return accepted <= write_length ? accepted : SIZE_MAX;
+ }
+ static int live_isolate(void *context) {
+     mt_live_runtime *r=context;

@@ -1,0 +1,435 @@
+{
+  "status": "PASS",
+  "kind": "offline_policy_model",
+  "input": "docs/verification/usb-queue-20261123/50k-run02/traffic.bin",
+  "capture_sha256": "cd132857ecfac8e9fef6ffef2cd3a4749ca6edd597a8f4aa37461589f914d678",
+  "input_frames": 123,
+  "input_raw_sample_crc32": "442437fb",
+  "shared_fifo_capacity_bytes": 384,
+  "pma_packet_bytes": 64,
+  "foreground_offer_period_us": 100,
+  "policies": {
+    "SN": "whole frame only",
+    "split_without_queue_threshold": "experimental split after full PMA staging",
+    "SO": "same split only when the sample queue owns more than four blocks"
+  },
+  "limits": [
+    "Only encoded mode-1 DATA bytes are taken from the physical SN capture. All arrival/completion times are prescribed.",
+    "The F103 dedicated HWFIFO path fixes the transfer length on submit. Its first and later packets pull at most 64 bytes each from the same FIFO into PMA. Appends never extend an active transfer.",
+    "Fixed common IN and callback schedules, immediate next-packet rearm after nonfinal ACK. This abstracts DCD fairness, deferred IRQ grants, CPU/ADC work, host/line timing and bus retries.",
+    "Periodic slots can align differently with changed transfer boundaries. Sweep frequencies are chosen for comparison; the counts are not measured probabilities.",
+    "At the first full-queue rejection, new source DATA stops. Drain the accepted prefix without new splits. Excludes control frames, bus errors and stop timeouts.",
+    "A nonzero short packet means transfer length modulo 64 is nonzero. ZLP counted separately. Endpoint transfer count is not USB packet count."
+  ],
+  "scenarios": {
+    "uncongested": {
+      "blocks_per_arrival": 1,
+      "in_opportunity_us": 200,
+      "callback_service_period_us": 100,
+      "in_pause_us": [
+        0,
+        0
+      ],
+      "SN": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 1,
+        "queue_overflow_us": null,
+        "split_frames": 0,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 123,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 123
+        }
+      },
+      "split_without_queue_threshold": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 1,
+        "queue_overflow_us": null,
+        "split_frames": 0,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 123,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 123
+        }
+      },
+      "SO": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 1,
+        "queue_overflow_us": null,
+        "split_frames": 0,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 123,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 123
+        }
+      }
+    },
+    "dma_bursts": {
+      "blocks_per_arrival": 4,
+      "in_opportunity_us": 400,
+      "callback_service_period_us": 100,
+      "in_pause_us": [
+        0,
+        0
+      ],
+      "SN": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 4,
+        "queue_overflow_us": null,
+        "split_frames": 0,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 123,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 123
+        }
+      },
+      "split_without_queue_threshold": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 4,
+        "queue_overflow_us": null,
+        "split_frames": 61,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 62,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "153": 30,
+          "230": 1,
+          "307": 31,
+          "384": 61
+        }
+      },
+      "SO": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 4,
+        "queue_overflow_us": null,
+        "split_frames": 0,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 123,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 123
+        }
+      }
+    },
+    "delayed_callback_1500": {
+      "blocks_per_arrival": 4,
+      "in_opportunity_us": 400,
+      "callback_service_period_us": 1500,
+      "in_pause_us": [
+        0,
+        0
+      ],
+      "SN": {
+        "delivered_frames": 43,
+        "delivered_bytes": 13201,
+        "wire_sha256": "ebdf73171669a714f05c48a2edff9caeda10facda55fa1742420978efda8d7eb",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 8,
+        "queue_overflow_us": 102400,
+        "split_frames": 0,
+        "data_endpoint_transfers": 43,
+        "nonzero_in_packets": 215,
+        "transfers_ending_in_short_nonzero_packet": 43,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 43
+        }
+      },
+      "split_without_queue_threshold": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 4,
+        "queue_overflow_us": null,
+        "split_frames": 86,
+        "data_endpoint_transfers": 118,
+        "nonzero_in_packets": 610,
+        "transfers_ending_in_short_nonzero_packet": 32,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "76": 20,
+          "153": 5,
+          "230": 1,
+          "307": 1,
+          "383": 5,
+          "384": 86
+        }
+      },
+      "SO": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 7,
+        "queue_overflow_us": null,
+        "split_frames": 53,
+        "data_endpoint_transfers": 121,
+        "nonzero_in_packets": 613,
+        "transfers_ending_in_short_nonzero_packet": 68,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "153": 22,
+          "230": 3,
+          "307": 41,
+          "383": 2,
+          "384": 53
+        }
+      }
+    },
+    "delayed_callback_2000": {
+      "blocks_per_arrival": 4,
+      "in_opportunity_us": 400,
+      "callback_service_period_us": 2000,
+      "in_pause_us": [
+        0,
+        0
+      ],
+      "SN": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 4,
+        "queue_overflow_us": null,
+        "split_frames": 0,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 123,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 123
+        }
+      },
+      "split_without_queue_threshold": {
+        "delivered_frames": 35,
+        "delivered_bytes": 10745,
+        "wire_sha256": "7f057f746c38bb207c872e97d2e2d9aba12e4b34f5c3ff4437b9cb6e8a44cf6d",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 8,
+        "queue_overflow_us": 81920,
+        "split_frames": 16,
+        "data_endpoint_transfers": 31,
+        "nonzero_in_packets": 171,
+        "transfers_ending_in_short_nonzero_packet": 15,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "153": 2,
+          "307": 9,
+          "383": 4,
+          "384": 16
+        }
+      },
+      "SO": {
+        "delivered_frames": 123,
+        "delivered_bytes": 37761,
+        "wire_sha256": "e72fd304de5b36efd77067c7fee5f9b2dda2eb247aea167b45f02e25c4a03c1a",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 4,
+        "queue_overflow_us": null,
+        "split_frames": 0,
+        "data_endpoint_transfers": 123,
+        "nonzero_in_packets": 615,
+        "transfers_ending_in_short_nonzero_packet": 123,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 123
+        }
+      }
+    },
+    "long_in_pause": {
+      "blocks_per_arrival": 4,
+      "in_opportunity_us": 400,
+      "callback_service_period_us": 100,
+      "in_pause_us": [
+        50000,
+        95000
+      ],
+      "SN": {
+        "delivered_frames": 29,
+        "delivered_bytes": 8903,
+        "wire_sha256": "5f1d407fa02f5e107d49a2e564003c12d795dfc9d350d2be3e620deffeddd8e0",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 8,
+        "queue_overflow_us": 71680,
+        "split_frames": 0,
+        "data_endpoint_transfers": 29,
+        "nonzero_in_packets": 145,
+        "transfers_ending_in_short_nonzero_packet": 29,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 29
+        }
+      },
+      "split_without_queue_threshold": {
+        "delivered_frames": 29,
+        "delivered_bytes": 8903,
+        "wire_sha256": "5f1d407fa02f5e107d49a2e564003c12d795dfc9d350d2be3e620deffeddd8e0",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 8,
+        "queue_overflow_us": 71680,
+        "split_frames": 10,
+        "data_endpoint_transfers": 29,
+        "nonzero_in_packets": 145,
+        "transfers_ending_in_short_nonzero_packet": 19,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "153": 5,
+          "307": 14,
+          "384": 10
+        }
+      },
+      "SO": {
+        "delivered_frames": 29,
+        "delivered_bytes": 8903,
+        "wire_sha256": "5f1d407fa02f5e107d49a2e564003c12d795dfc9d350d2be3e620deffeddd8e0",
+        "matches_input_prefix": true,
+        "queue_high_water_blocks": 8,
+        "queue_overflow_us": 71680,
+        "split_frames": 0,
+        "data_endpoint_transfers": 29,
+        "nonzero_in_packets": 145,
+        "transfers_ending_in_short_nonzero_packet": 29,
+        "zlp_transfers": 0,
+        "transfer_length_histogram": {
+          "307": 29
+        }
+      }
+    }
+  },
+  "phase_sweep": {
+    "metric": "Number of exact input DATA frames delivered, compared with SN. Same count need not mean same USB pattern.",
+    "cases": 1176,
+    "blocks_per_arrival": 4,
+    "in_opportunity_periods_us": [
+      350,
+      375,
+      400,
+      425,
+      450,
+      475,
+      500
+    ],
+    "callback_periods_us": [
+      1000,
+      1050,
+      1100,
+      1150,
+      1200,
+      1250,
+      1300,
+      1350,
+      1400,
+      1450,
+      1500,
+      1550,
+      1600,
+      1650,
+      1700,
+      1750,
+      1800,
+      1850,
+      1900,
+      1950,
+      2000
+    ],
+    "callback_phases_us": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350
+    ],
+    "comparisons_to_SN": {
+      "split_without_queue_threshold": {
+        "more_frames": 658,
+        "same_frames": 348,
+        "fewer_frames": 170,
+        "SN_prefix_candidate_all": 408,
+        "SN_all_candidate_prefix": 123,
+        "largest_improvement": {
+          "delta_frames": 92,
+          "packet_us": 400,
+          "callback_us": 1650,
+          "callback_phase_us": 0,
+          "delivered_frames": {
+            "SN": 31,
+            "split_without_queue_threshold": 123,
+            "SO": 83
+          }
+        },
+        "largest_regression": {
+          "delta_frames": -88,
+          "packet_us": 400,
+          "callback_us": 1950,
+          "callback_phase_us": 0,
+          "delivered_frames": {
+            "SN": 123,
+            "split_without_queue_threshold": 35,
+            "SO": 123
+          }
+        }
+      },
+      "SO": {
+        "more_frames": 645,
+        "same_frames": 481,
+        "fewer_frames": 50,
+        "SN_prefix_candidate_all": 352,
+        "SN_all_candidate_prefix": 0,
+        "largest_improvement": {
+          "delta_frames": 92,
+          "packet_us": 400,
+          "callback_us": 1700,
+          "callback_phase_us": 100,
+          "delivered_frames": {
+            "SN": 31,
+            "split_without_queue_threshold": 95,
+            "SO": 123
+          }
+        },
+        "largest_regression": {
+          "delta_frames": -44,
+          "packet_us": 500,
+          "callback_us": 1350,
+          "callback_phase_us": 0,
+          "delivered_frames": {
+            "SN": 111,
+            "split_without_queue_threshold": 39,
+            "SO": 67
+          }
+        }
+      }
+    }
+  }
+}

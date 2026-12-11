@@ -1,0 +1,18 @@
+--- a/v2/app/mt_live_adc.h
++++ b/v2/app/mt_live_adc.h
+@@ -6,14 +6,12 @@
+ 
+ /* One static foreground owner. Driver, TIME, endpoint and guard context outlive
+  * this binding. No legacy control, concurrent access, or live reinitialization.
+- * stop_scratch avoids adding a full DMA-stop local frame below the live core's
+- * own snapshot. It is private mutable scratch, never a published sample view. */
++ * The DMA ring itself holds the frozen Stop tail until the next acquisition. */
+ typedef struct {
+     mt_adc_dma_t *driver;
+     mt_timebase *clock;
+     mt_live_device *device;
+     mt_adc_dma_start_guard guard;
+-    mt_adc_dma_stop_snapshot_t stop_scratch;
+     unsigned initialized;
+ } mt_live_adc;
+ /* Fresh binding storage; driver initialized/stopped/unowned, TIME healthy.

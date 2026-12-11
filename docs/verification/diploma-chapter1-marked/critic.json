@@ -1,0 +1,268 @@
+{
+  "schema": "diploma-chapter1-marked-independent-review-v1",
+  "date": "2026-11-30",
+  "task": "DIP-V2-01d",
+  "reviewer": "/root/chapter1_critic",
+  "independent_of_implementation": true,
+  "base_sha": "2b287ac2b9419a49ab75d17b607c0a59d890b83a",
+  "level": "document and schematic illustration only",
+  "verdict": "PASS",
+  "score": 9.775,
+  "score_exact": "9.775",
+  "rubric": [
+    {
+      "criterion": "C1",
+      "weight": 0.3,
+      "score": 9.8,
+      "basis": "Все пять жёлтых фрагментов отработаны; структура, один CH1, единицы и нумерация сохранены; схема согласуется с описанием."
+    },
+    {
+      "criterion": "C2",
+      "weight": 0.2,
+      "score": 9.8,
+      "basis": "Связь через изоляцию и общий измерительный провод показаны корректно; новые физические рейтинги или измеренные свойства не добавлены, исходные данные и разграничение просмотра/регистрации сохранены."
+    },
+    {
+      "criterion": "C3",
+      "weight": 0.25,
+      "score": 9.8,
+      "basis": "Личное чтение девяти страниц, независимая сверка OOXML/PNG/хешей и геометрии УГО с предоставленным факсимиле; авторские свидетельства отделены от личной проверки."
+    },
+    {
+      "criterion": "C4",
+      "weight": 0.15,
+      "score": 9.7,
+      "basis": "Формулировки яснее, схема объясняет ёмкости и нагрузку; подписи читаемы. Мелкие подписи схемы и плотная полоса набора ограничивают удобство чтения, но дефектов вёрстки не найдено."
+    },
+    {
+      "criterion": "C5",
+      "weight": 0.1,
+      "score": 9.7,
+      "basis": "Вход, исходник графики, точные размеры и окончательный рендер сохранены и связаны хешами; воспроизведение пагинации зависит от авторского Microsoft Word и шрифтов."
+    }
+  ],
+  "threshold": 9.5,
+  "open_findings": [],
+  "open_P0": 0,
+  "open_P1": 0,
+  "input_sha256": "4bc504b8208e71464473169efc1ba112925c6f1e9a70bb6619d13a8139bfba68",
+  "docx_sha256": "effc36c910e0c0c949fa31caca4f184d9b9be00817efe88041dca196211d8624",
+  "delivered_path": "C:\\Users\\Alexandr\\Desktop\\New folder\\универ\\мотортестер 2\\готовые документы\\Раздел 1_Мотортестер_V2_исправленный.docx",
+  "checks": {
+    "marked_runs_before": 5,
+    "marked_runs_after": 0,
+    "changed_package_parts": [
+      "word/document.xml",
+      "word/media/image2.png"
+    ],
+    "preserved_parts_byte_identical": 17,
+    "figure_spacing": [
+      {
+        "figure": 1,
+        "one_blank_before": true,
+        "one_blank_after_caption": true,
+        "caption_kept_with_figure": true
+      },
+      {
+        "figure": 2,
+        "one_blank_before": true,
+        "one_blank_after_caption": true,
+        "caption_kept_with_figure": true
+      },
+      {
+        "figure": 3,
+        "one_blank_before": true,
+        "one_blank_after_caption": true,
+        "caption_kept_with_figure": true
+      }
+    ],
+    "table_spacing": true,
+    "both_tables_xml_unchanged": true,
+    "section_geometry_unchanged": true,
+    "source_original_unchanged": true,
+    "pages": 9,
+    "with_figure_pages_personally_viewed": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "final_page5_personally_viewed": true,
+    "final_diff_pages": [
+      5
+    ],
+    "all_pdf_text_pages_unchanged_from_with_figure": true,
+    "docx_figure_mm": [
+      151.9999999886111,
+      66.00000000944445
+    ],
+    "rendered_figure_mm": [
+      152.01194444444442,
+      65.95180555555555
+    ],
+    "independent_svg_plate_lengths_mm": [
+      8,
+      8,
+      8,
+      8,
+      8,
+      8
+    ],
+    "independent_svg_capacitor_gaps_mm": [
+      1.5,
+      1.5,
+      1.5
+    ],
+    "independent_svg_resistor_body_mm": [
+      4,
+      10
+    ],
+    "netlist": {
+      "Cсв": [
+        "HV",
+        "CH1"
+      ],
+      "Cк": [
+        "CH1",
+        "COMMON"
+      ],
+      "Cвх": [
+        "CH1",
+        "COMMON"
+      ],
+      "Rвх": [
+        "CH1",
+        "COMMON"
+      ]
+    },
+    "gost_basis": "ГОСТ2.728-74 п7, табл6 поз1/9: personally viewed provided facsimile pages19/21; no new standard compliance claim beyond these symbol dimensions."
+  },
+  "scope_limits": [
+    "No new hardware, software, GUI or CAD tests; no measurements of a physical sensor or instrument.",
+    "No claim of HV insulation rating, calibrated scale or electrical safety.",
+    "Previously accepted bibliography and analogue comparison were preserved; not all unchanged external sources were opened anew in this editorial review.",
+    "Native Word PDF and bundled renderer PNG were supplied by author; critic independently inspected and hashed them, without exporting Word again."
+  ],
+  "files": [
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\source.docx",
+      "size": 204830,
+      "sha256": "4bc504b8208e71464473169efc1ba112925c6f1e9a70bb6619d13a8139bfba68"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\final.docx",
+      "size": 268640,
+      "sha256": "effc36c910e0c0c949fa31caca4f184d9b9be00817efe88041dca196211d8624"
+    },
+    {
+      "path": "готовые документы\\Раздел 1_Мотортестер_V2_исправленный.docx",
+      "size": 268640,
+      "sha256": "effc36c910e0c0c949fa31caca4f184d9b9be00817efe88041dca196211d8624"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\final.pdf",
+      "size": 301807,
+      "sha256": "8a5870acec92fe913f8b0984254474751167bdd4747e98a60eaacfc7b57313bb"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\author-evidence.json",
+      "size": 1813,
+      "sha256": "9b86a820f2a7aa4e106630257308da7c2fe082cadd815e4c4f5ffe266de35eb4"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\edit_chapter.py",
+      "size": 7803,
+      "sha256": "fe648803a120cd4a47cfda114f14c03a20240c4a50b9f0324abdb3a35a75e0f2"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\audit.py",
+      "size": 5506,
+      "sha256": "1d5b906ab99f46a90d5f9b44571ebf675b1e25a81602855b6a87448ddf377ad9"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\figure\\draw_figure_1_2.py",
+      "size": 11771,
+      "sha256": "b942a93f3f4ae1a05dd6cc0ab19118253383bfd7622cb62e2775fc089754036f"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\figure\\figure-1-2-capacitive-equivalent.svg",
+      "size": 6813,
+      "sha256": "0fa531713201a9a649c44ead8d82adbb81b3363f6abdb147c2ec1c385d537a02"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\figure\\figure-1-2-capacitive-equivalent.png",
+      "size": 135195,
+      "sha256": "ed777a6055e7888d38861cc5ccf71973a3f092e63576baeaa38a9132df189e6e"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\figure\\figure-1-2-evidence.json",
+      "size": 10374,
+      "sha256": "5e346b1746001a1888dd34ce84518079bb4869f3e45a3e09cdeac9137ffa808b"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\figure\\gost-2-728-74.pdf",
+      "size": 368395,
+      "sha256": "9d5d262b0ba0d300fd33242e6409310f0c8da27de2376a988148524c47558711"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\figure\\std728-19.png",
+      "size": 50604,
+      "sha256": "1c925722b04e90bc7e7c634aee7cabfef50ae59668fa1a3cce0c576d500b9770"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\figure\\std728-21.png",
+      "size": 54902,
+      "sha256": "d24980081f87f53776959b5514f5496e366cb6e79b11b160092153e8b7181565"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-1.png",
+      "size": 352811,
+      "sha256": "9e196947cd7ba844c8ed087bbdf3114bf4806c8f33f286bf838ca9bcdf0cc21a"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-2.png",
+      "size": 468941,
+      "sha256": "ebcd3cdfc10cdcdd3bc371cb9c0ce24ce510bc6c70f3e5c5471d54b9c782651f"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-3.png",
+      "size": 403608,
+      "sha256": "90ea475376b5ecd81b087104d6e225281c078b8a4b97270ad359bcbe96dfab56"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-4.png",
+      "size": 362434,
+      "sha256": "16080f3d15aef1b8f509e6f64364887758d9ec1a29252fecd0b57576bf9e222e"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-5.png",
+      "size": 385200,
+      "sha256": "e0d758ca4736142df7dfe4fccc54e534543864de36c37d00f5f3044ae1ae174f"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-6.png",
+      "size": 329333,
+      "sha256": "e99af1dc82fb499949389bda2fcea64c13f6e87cfbb09f24c02e7e164800e430"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-7.png",
+      "size": 516639,
+      "sha256": "577da0015546a972ba44a6778fab68129d89176274f2d8f255d46c093659fe1a"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-8.png",
+      "size": 478521,
+      "sha256": "5cc2523c32f68f2c5abe7bffe228b950a1c1334a908880f4c10afc0616ecca30"
+    },
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\render-final\\page-9.png",
+      "size": 412628,
+      "sha256": "862abecfe2c77e2517f0167a1aae366e7499b59239a44fa2b7a7cdb0c4cafcb0"
+    }
+  ]
+}

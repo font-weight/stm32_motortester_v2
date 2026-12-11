@@ -7,6 +7,8 @@ from ..gui_stream import identity_key
 
 
 class SingleCaptureControls(QtWidgets.QWidget):
+    idle_note = 'Одиночный захват: запустите живой поток и нажмите «Поймать один кадр».'
+
     def __init__(self, panel):
         super().__init__(panel)
         self.panel = panel
@@ -19,16 +21,19 @@ class SingleCaptureControls(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         row = QtWidgets.QHBoxLayout()
-        self.arm_button = QtWidgets.QPushButton('Поймать событие')
-        self.save_button = QtWidgets.QPushButton('Сохранить захват…')
+        self.arm_button = QtWidgets.QPushButton('Поймать один кадр')
+        self.arm_button.setToolTip(
+            'Ждать следующий импульс по текущему порогу, затем удерживать один кадр. '
+            'Поток и запись продолжаются.')
+        self.save_button = QtWidgets.QPushButton('Сохранить кадр…')
         self.save_button.setToolTip('Сохранить исходные отсчёты захваченного события независимо от текущего масштаба.')
         self.arm_button.clicked.connect(self.toggle)
         self.save_button.clicked.connect(self.save_dialog)
+        row.addWidget(panel.sync_button)
         row.addWidget(self.arm_button)
         row.addWidget(self.save_button)
-        row.addWidget(panel.sync_button)
         layout.addLayout(row)
-        self.note = QtWidgets.QLabel('Одиночный захват: запустите живой поток и нажмите «Поймать событие».')
+        self.note = QtWidgets.QLabel(self.idle_note)
         self.note.setWordWrap(True)
         self.note.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         layout.addWidget(self.note)
@@ -49,7 +54,7 @@ class SingleCaptureControls(QtWidgets.QWidget):
         # merely because a viewer reset arrived.
         if not self.dirty:
             self.shot = None
-            self.note.setText('Одиночный захват: запустите живой поток и нажмите «Поймать событие».')
+            self.note.setText(self.idle_note)
             self.note.setToolTip('')
             self.update_state(self.panel.bridge.state)
 
@@ -164,7 +169,7 @@ class SingleCaptureControls(QtWidgets.QWidget):
         viewer.select_range(shot.first_sample_index, shot.end_sample_index, hold_live=False)
         viewer._event = shot.event
         viewer.follow_tail = False
-        viewer.view_mode_label.setText('Одиночный захват · кадр удерживается')
+        viewer.view_mode_label.setText('Кадр захвачен')
         viewer._actions()
         incomplete = shot.completion == 'interrupted' or 'right_truncated' in shot.event.flags or 'left_truncated' in shot.event.flags
         state = 'Неполный контекст' if incomplete else 'Контекст события захвачен'
@@ -177,15 +182,12 @@ class SingleCaptureControls(QtWidgets.QWidget):
         flags = flags or ('есть отметки качества' if shot.event.flags else 'нет отметок качества')
         self.note.setToolTip(f'{state} · {flags}' + (' · файл открыт' if opened else ' · можно сохранить отдельно'))
         self.note.setText(f'{state} · {shot.end_sample_index - shot.first_sample_index} отсчётов'
-                          + (' · есть отметки качества (подробнее при наведении)' if shot.event.flags else '')
-                          + (' · файл открыт' if opened else ''))
+                          + (' · файл открыт' if opened else ' · можно сохранить отдельно'))
         self.update_state(p.bridge.state)
 
     def draw_marker(self):
         viewer, shot = self.panel.viewer, self.shot
         if shot is None or not (viewer._held_live is shot or viewer._recording is shot):
-            if not viewer.event_sync:
-                viewer.trigger_marker.hide()
             return
         at = (shot.event.trigger_index - viewer._display_origin) / shot.identity.nominal_fs_hz
         viewer.trigger_marker.setValue(at)
@@ -196,11 +198,12 @@ class SingleCaptureControls(QtWidgets.QWidget):
         if self.attempt is not None and status.phase not in ('preview', 'recording', 'preparing', 'waiting for boundary'):
             self.finish('stream_stopped_before_context')
         live = (not p._opening and not p._closing and status.phase in ('preview', 'recording')
+                and not status.command_pending and not status.stop_pending and status.config == p.search_config()
                 and p.viewer.selection is not None and p._revision == status.revision)
         idle = not p.busy and self.picker is None and self.prompt is None and p._record_picker is None
         self.arm_button.setEnabled(idle and live)
         self.arm_button.setText('Отменить ожидание' if self.attempt is not None else
-                               'Поймать следующее…' if self.shot is not None else 'Поймать событие')
+                               'Поймать следующий кадр' if self.shot is not None else 'Поймать один кадр')
         self.save_button.setEnabled(idle and self.shot is not None and not p._closing)
 
     def save_dialog(self):

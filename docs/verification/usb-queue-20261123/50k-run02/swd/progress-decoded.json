@@ -1,0 +1,79 @@
+{
+  "schema": "motortester-sg-progress-v1-offline",
+  "errors": [],
+  "warnings": [
+    "cap_overshoot",
+    "checkpoint_freeze_not_acquisition_stop"
+  ],
+  "accepted_frozen_record": true,
+  "physical_identity_verified": false,
+  "timing_qualified": false,
+  "raw": {
+    "magic": 1297370673,
+    "flags": 2572,
+    "generation": 3,
+    "nonce_low": 863483031,
+    "nonce_high": 1511552402,
+    "begin_cycle": 2704163276,
+    "end_cycle": 2722170318,
+    "prepare_cycles": 3223906,
+    "positive_bytes": 27630,
+    "last_positive_cycle": 2722072195,
+    "max_positive_gap_cycles": 827514,
+    "prepare_count": 470,
+    "positive_count": 90,
+    "zero_space_count": 339,
+    "zero_other_count": 0,
+    "tx_offset": 0,
+    "tx_length": 307,
+    "stage_count": 0,
+    "fifo_free": 77,
+    "stage_phase": 0,
+    "queue_used": 6,
+    "snapshot_bits": 15,
+    "close_kind": 5
+  },
+  "nominal_timing": {
+    "elapsed_cycles": 18007042,
+    "elapsed_ms_at_assumed_72MHz": 250.09780555555557,
+    "completed_prepare_us_at_assumed_72MHz": 44776.47222222222,
+    "max_no_positive_us_at_assumed_72MHz": 11493.25,
+    "close_tail_no_positive_cycles": 98123,
+    "qualification": "Conditional modulo arithmetic: assumes uninterrupted DWT and less than one wrap. Includes IRQ and observer work; not CPU share, calibrated time or WCET."
+  },
+  "first_sha256": "5c11083b68a720f64dc4e605607f7fee652cb6feea6b8cf98557e187f285bc5b",
+  "second_sha256": "5c11083b68a720f64dc4e605607f7fee652cb6feea6b8cf98557e187f285bc5b",
+  "nonce_hex": "5a1875923377b497",
+  "raw_flag_names": [
+    "have_positive",
+    "core_snapshot",
+    "cap_overshoot"
+  ],
+  "close_kind": "cap",
+  "primary_reason": 0,
+  "expected_build": "0x5632534e",
+  "declared_image_sha256": "abc20c98a870c082fce3cb6fab8e0789aa7bd42e53c5bf342861d0c9d3c37714",
+  "core_snapshot": {
+    "tx_offset": 0,
+    "tx_length": 307,
+    "stage_count": 0,
+    "queue_used": 6,
+    "stage_phase": "empty",
+    "start_ack_pending": false
+  },
+  "USB_snapshot": {
+    "fifo_free_bytes": 77,
+    "held": true,
+    "deferred": true,
+    "task_ready": true
+  },
+  "status": "VALID_WITH_LIMITS",
+  "limits": [
+    "These are saved bytes and declared identity pins; physical image/readback and operator chronology are separate evidence.",
+    "positive_bytes are known DATA FIFO acceptance before freeze, not USB delivery, complete frames or committed sample prefix.",
+    "Unknown writes and unsaved partial prepare time cannot be reconstructed from zero counts.",
+    "The final no-positive interval includes the tail through first close; without positives it starts at begin.",
+    "250ms cap is a checkpoint for observation only; actual end and overshoot are retained.",
+    "No throughput fix, losslessness, analog accuracy or calibrated sampling rate follows from a valid record."
+  ]
+}

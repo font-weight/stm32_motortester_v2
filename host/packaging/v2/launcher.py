@@ -4,6 +4,16 @@ from pathlib import Path
 
 
 def main():
+    if sys.argv[1:2] == ["--verify-event-frames"]:
+        if len(sys.argv) != 3:
+            return 2
+        from motortester.v2.event_frames_smoke import run
+        return run(sys.argv[2])
+    if sys.argv[1:2] == ["--verify-display-filter"]:
+        if len(sys.argv) != 3:
+            return 2
+        from motortester.v2.display_filter_smoke import run
+        return run(sys.argv[2])
     if sys.argv[1:2] == ["--verify-ringdown"]:
         if len(sys.argv) != 3:
             return 2

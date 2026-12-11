@@ -1,0 +1,11 @@
+--- a/v2/acquisition/mt_sample_queue.h
++++ b/v2/acquisition/mt_sample_queue.h
+@@ -4,7 +4,7 @@
+ #include <stdint.h>
+ 
+ /* Trade queue SRAM for a larger DMA ring; total SRAM remains within 20 KiB. */
+-#define MT_SAMPLE_QUEUE_SLOTS 8u
++#define MT_SAMPLE_QUEUE_SLOTS 16u
+ #define MT_SAMPLE_QUEUE_BLOCK 128u
+ 
+ typedef enum {

@@ -1,0 +1,100 @@
+{
+  "status": "FAIL",
+  "port": "COM6",
+  "source": "physical",
+  "seconds_requested": 10.0,
+  "expected_build": 1446138702,
+  "expected_sample_rate_hz": 50000,
+  "input_condition": "User reports R53 soldered to Blue Pill. JP1, input stimulus and switch positions at this trial are not independently verified.",
+  "voltage_calibration_verified": false,
+  "callback_errors": [],
+  "errors": [
+    "Приём остановлен: device_1. Сохранён проверенный префикс."
+  ],
+  "connection": {
+    "selection": {
+      "port": "COM6",
+      "declared_source_commit": "308406d8627fc2aedc6e8eb7abd833e1f229102f",
+      "declared_artifact_sha256": "abc20c98a870c082fce3cb6fab8e0789aa7bd42e53c5bf342861d0c9d3c37714",
+      "requested_sample_rate_hz": 50000
+    },
+    "execution_kind": "physical",
+    "observed_build_id": 1446138702,
+    "observed_caps": [
+      1,
+      1,
+      0,
+      12,
+      50000,
+      1,
+      128,
+      1,
+      12,
+      1
+    ],
+    "dtr_requested": true,
+    "accounting_domain": "unknown",
+    "image_verified": false,
+    "protocol_revision": "0.3"
+  },
+  "observations": [
+    {
+      "host_monotonic": 32451.3821081,
+      "phase": "recording",
+      "received": 1792,
+      "error": null,
+      "failure": null,
+      "R": 1536,
+      "accepted": null,
+      "checkpoint": null,
+      "max_service_gap_ms": 28,
+      "peak_raw_items": 2
+    }
+  ],
+  "record_wall_seconds": 0.3295299999990675,
+  "before_stop": {
+    "host_monotonic": 32451.7116095,
+    "phase": "fault",
+    "received": 15744,
+    "error": null,
+    "failure": {
+      "code": "source_error",
+      "detail": "wire device_1; ordinary=None; stop=None",
+      "operation": null,
+      "request_id": null,
+      "source_code": 1
+    },
+    "R": 1536,
+    "accepted": 15744,
+    "checkpoint": 15744,
+    "max_service_gap_ms": 28,
+    "peak_raw_items": 4
+  },
+  "exception": "Traceback (most recent call last):\n  File \"C:\\Users\\Alexandr\\Desktop\\New folder\\универ\\мотортестер 2\\build\\usb-queue-20261123\\v2_stream_probe_bench.py\", line 149, in run\n    assert bridge.state.phase == \"recording\", \"Physical stream stopped early\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Physical stream stopped early\n",
+  "cleanup_finished": true,
+  "final_state": {
+    "host_monotonic": 32451.8015425,
+    "phase": "closed",
+    "received": 15744,
+    "error": null,
+    "failure": {
+      "code": "source_error",
+      "detail": "wire device_1; ordinary=None; stop=None",
+      "operation": null,
+      "request_id": null,
+      "source_code": 1
+    },
+    "R": 1536,
+    "accepted": 15744,
+    "checkpoint": 15744,
+    "max_service_gap_ms": 28,
+    "peak_raw_items": 4
+  },
+  "traffic": {
+    "host_bytes": 178,
+    "device_bytes": 38074,
+    "chunks": 132,
+    "format": "<BdI + payload; 0=host,1=device; monotonic seconds",
+    "sha256": "cd132857ecfac8e9fef6ffef2cd3a4749ca6edd597a8f4aa37461589f914d678"
+  }
+}

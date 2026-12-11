@@ -1,3 +1,41 @@
+# Публикация V2-29, 11.12.2026
+
+Основной исполнитель готовит документацию и состав Git, проверяет примеры
+и отвечает за отправку в V2. Независимый критик `publication_critic` сверяет
+подготовленное дерево с исходными материалами и проверяет воспроизводимость.
+
+# V2-29, обнаружение затухания в каждом кадре, 28.11.2026
+
+Root — детектор, GUI, документация и пакет. gain_candidate_review —
+независимая разметка окон, контроли и приёмка пакета. Рабочие свидетельства
+в build/ringdown-coverage-review-20261128.
+
+# V2-28, автоматический поиск затухания, 28.11.2026
+
+Root — модель, интерфейс, документация, синтетические проверки и Windows-пакет.
+event_frames_review — независимые проверки реального файла и отрицательных
+примеров, замечания по цветному шуму и смене источника. После исправления
+подтвердил GUI v28w2. Из-за лимита сеанса не выпустил итоговое заключение.
+gain_candidate_review — независимая приёмка точного пакета v28w2. Отчёт в
+docs/verification/ringdown-auto-20261128.
+
+# V2-27, просмотр кадров, 27.11.2026
+
+Root — интерфейс, детектор на ПК, адресные проверки и локальный Windows-пакет.
+event_frames_review — независимая проверка кода, пакета и сохранённых записей.
+Свидетельства проверки в build/event-frames-review-20261127, отчёт в
+docs/verification/event-frames-20261127.
+
+# V2-26, исправление USB, 23.11.2026
+
+Root — аппаратные COM/SWD действия, интеграция, документы и Windows-пакет.
+host150_handoff — stream_controller.py, связанные адресные проверки host/tests
+и собственные синтетические свидетельства. investigate_packet150 — прошивка
+firmware/v2-stream, tests/v2-stream-firmware и собственные свидетельства,
+без обращений к аппаратуре. incident150_records — независимая проверка,
+декодирование сохранённых данных и отчёт docs/verification/usb-fix-20261123.
+Все прежние пользовательские изменения и записи сохраняются.
+
 # V2-23: очистка, 15.11.2026
 
 Root: окончательный allowlist, безопасное удаление PowerShell, ignore-правила,
@@ -86,6 +124,12 @@ docs/verification/pickup-guide-20261106/critic.json. Не автор инстр�
 
 # DIP-V2-02: области записи, 04.11.2026
 
+Правка 30.11.2026: root собирает DOCX, проверяет вёрстку и ведёт канонические
+документы. В `build/diploma-chapter2-revision-20261130` hardware_read отвечает
+за `hardware/`, host_read — за `gain-diagrams/`. Независимый chapter1_critic
+пишет только `docs/reviews/diploma-chapter2-revised-review.md` и
+`docs/verification/diploma-chapter2-revised/critic.json`.
+
 Root: глава в готовые документы, build/diploma-chapter2-20261104 кроме
 назначенных папок, канонические документы и author-evidence.
 hardware_read: только build/diploma-chapter2-20261104/hardware-math,
@@ -121,6 +165,22 @@ stream_capture.py и test_v2_analog_profile.py. analog_controls: analog_ui.py,
 stream_search_ui.py и отдельная проверка диалога. analog_critic: только
 docs/reviews/v2-15-analog-review.md и docs/verification/v2-analog/critic.json;
 не автор, без физических действий. CAD/прошивка/исходные материалы сохранены.
+
+# DIP-V2-01e: области записи, 30.11.2026
+
+Root: чистовая глава, рабочая папка `build/diploma-chapter1-no-equivalent-20261130`
+и канонические документы. `chapter1_critic`: независимая проверка и запись
+только `docs/reviews/diploma-chapter1-no-equivalent-review.md` и файла
+`docs/verification/diploma-chapter1-no-equivalent/critic.json`.
+
+# DIP-V2-01d: области записи, 30.11.2026
+
+Root: правка Word и вёрстка, `build/diploma-chapter1-marked-20261130`,
+кроме подпапки `figure/`, а также канонические документы. `hardware_read`:
+только `figure/`, новая схема 1.2 и основание размеров. `chapter1_critic`:
+независимая сверка пометок и ревью финального документа, запись только
+`docs/reviews/diploma-chapter1-marked-review.md` и его `critic.json` в
+`docs/verification/diploma-chapter1-marked/`. Исходник с пометками сохраняется.
 
 # DIP-V2-01c: области записи
 

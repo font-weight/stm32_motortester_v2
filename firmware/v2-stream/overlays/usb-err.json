@@ -1,0 +1,13 @@
+{
+  "schema": "motortester-v2-usb-err-overlay-1",
+  "patches": [
+    {
+      "source": "patched/dcd_stm32_fsdev.c",
+      "target": "dcd_stm32_fsdev.c",
+      "patch": "v2-usb-err-dcd_stm32_fsdev.c.patch",
+      "source_sha256": "2d06c569c80e4b17ab06291695cd735a88b6321761b51bee0b6bf94f239e4c18",
+      "patch_sha256": "d20ae55aa16ed4e017e631f299b6fb6cc223d51d6011829b8b375cb050e649a9",
+      "result_sha256": "cdb91d31a9d8515feec372f27f5f9062fcf9d704b9ce953ffe95d52288800701"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+--- a/dcd_stm32_fsdev.c
++++ b/dcd_stm32_fsdev.c
+@@ -178,6 +178,16 @@
+       mt_gate_condition(decision,MT_G_HOLD_LIFECYCLE,(FSDEV_REG->DADDR&U_DADDR_EF)!=0u);
+ }
+ 
++/* Called with IRQs masked by the only CDC writer. On STM32F103 the current
++ * IN transfer keeps its original length and borrows bytes from the CDC FIFO
++ * until its final packet has been staged in PMA. Only then do all bytes in
++ * the FIFO belong to the next transfer. This probe changes no endpoint state. */
++bool mt_usb_fsdev_cdc_in_fully_staged(void) {
++  const xfer_ctl_t *in = &xfer_status[2][TUSB_DIR_IN];
++  return in->max_packet_size == 64u && in->ff != NULL && in->buffer == NULL &&
++         in->total_len > 0u && in->total_len <= 384u && in->queued_len == in->total_len;
++}
++
+ bool mt_usb_fsdev_ctr_deferred(void) { return mt_ctr_deferred; }
+ bool mt_usb_fsdev_irq_held(void) { return mt_irq_held; }
+ 

@@ -43,7 +43,9 @@ def source_files():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True)
-    parser.add_argument("--verification", choices=("calibration", "unified", "calibration-live", "segment-measurements", "event-frequency", "ringdown"), default="calibration")
+    parser.add_argument("--verification", choices=("calibration", "unified", "calibration-live",
+                        "segment-measurements", "event-frequency", "ringdown", "display-filter",
+                        "usb-reception", "event-frames", "ringdown-auto", "ringdown-coverage"), default="calibration")
     args = parser.parse_args()
     out = (ROOT / args.output).resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -81,7 +83,12 @@ def main():
     scope = {"unified": "V2-17 unified", "calibration": "V2-16 calibration", "calibration-live": "V2-18 live calibration and PDF",
              "segment-measurements": "V2-19 raw segment mean and periodicity",
              "event-frequency": "V2-20 stable readout and live threshold-event frequency",
-             "ringdown": "V2-21 selected damped-response analysis"}[args.verification]
+             "ringdown": "V2-21 selected damped-response analysis",
+             "display-filter": "V2-25 optional display smoothing",
+             "usb-reception": "V2-26 USB reception scheduling",
+             "event-frames": "V2-27 threshold-aligned frames and live search",
+             "ringdown-auto": "V2-28 automatic damped-tail detection",
+             "ringdown-coverage": "V2-29 damped-tail detection per frame"}[args.verification]
     manifest = dict(scope=scope + " local Windows candidate; synthetic checks only", source_commit_base=subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), source_tree="working copy bound by hashes",
         source_files=source_map, source_zip_sha256=digest(out / "source.zip"),
@@ -98,12 +105,14 @@ def main():
     env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
     executable = relocated / "MotortesterV2.exe"
     witness = out / ("frozen-" + args.verification)
-    subprocess.run([str(executable), "--verify-" + args.verification, str(witness)],
+    smoke_verification = {"usb-reception": "unified", "ringdown-auto": "ringdown", "ringdown-coverage": "ringdown"}.get(
+        args.verification, args.verification)
+    subprocess.run([str(executable), "--verify-" + smoke_verification, str(witness)],
         cwd=foreign, env=env, check=True, timeout=90)
     receipt = json.loads((witness / "result.json").read_text(encoding="utf-8"))
     if receipt["status"] != "PASS" or not receipt["frozen"] or receipt["qt_platform"] != "windows" or receipt["real_serial_open_calls"]:
         raise RuntimeError("Frozen witness failed")
-    if args.verification in ("unified", "calibration-live", "segment-measurements", "event-frequency", "ringdown"):
+    if args.verification != "calibration":
         cold_start = out / "normal-entry.png"
         subprocess.run([str(executable), "--screenshot", str(cold_start)],
             cwd=foreign, env=env, check=True, timeout=30)

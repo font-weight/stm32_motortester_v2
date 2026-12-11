@@ -1,0 +1,99 @@
+--- a/v2/protocol/mt_live_device.c
++++ b/v2/protocol/mt_live_device.c
+@@ -17,6 +17,8 @@
+ static void cause(mt_live_device *d,uint16_t reason) { if(!d->first_reason)d->first_reason=reason; }
+ static void local_cause(mt_live_device *d,unsigned reason) { if(!d->local_error)d->local_error=reason; }
+ static void clear_wants(mt_live_device *d) {
++    d->frozen_ring=NULL;
++    d->frozen_remaining=0;
+     d->want_caps=d->want_start=d->want_error=d->want_end=d->want_ack=0;
+ }
+ static int batch_idle(const mt_live_device *d) {
+@@ -94,6 +96,8 @@
+     unsigned b,i;
+     if(s->hardware_off>1u || s->produced_known>1u || s->tail_count>8u ||
+        s->acquisition_reason>6u)return 0;
++    if(s->frozen_ring && (!s->hardware_off || !s->tail_count ||
++                         s->frozen_offset>=MT_LIVE_STOP_RING_SAMPLES))return 0;
+     for(b=0;b<s->tail_count;b++) {
+         const mt_live_tail *t=&s->tail[b];
+         if(!t->count || t->count>128u || (b+1u<s->tail_count && t->count!=128u))return 0;
+@@ -103,7 +107,11 @@
+         } else if(t->first_index!=end)return 0;
+         if(UINT64_MAX-t->first_index<t->count)return 0;
+         end=t->first_index+t->count;
+-        for(i=0;i<t->count;i++)if(t->codes[i]>4095u)return 0;
++        for(i=0;i<t->count;i++) {
++            if(t->codes[i]>4095u)return 0;
++            if(s->frozen_ring && t->codes[i]!=s->frozen_ring[
++                    (s->frozen_offset+b*MT_SAMPLE_QUEUE_BLOCK+i)%MT_LIVE_STOP_RING_SAMPLES])return 0;
++        }
+     }
+     if(s->produced_known && s->produced_end<end)return 0;
+     if(!s->produced_known && s->produced_end!=0u)return 0;
+@@ -112,6 +120,27 @@
+ static unsigned discarded_lsb(const mt_live_device *d) {
+     const mt_acquisition_profile *p=mt_acquisition_profile_get(d->mode);
+     return p && p->retained_bits==10u?2u:0u;
++}
++/* Acquisition is off; no new input competes for these slots. Copy one
++ * block per foreground pass so ordinary TIME/USB servicing can continue. */
++static void refill_stopped_tail(mt_live_device *d) {
++    if(!d->frozen_remaining || d->queue.used>=MT_SAMPLE_QUEUE_SLOTS)return;
++    uint16_t codes[MT_SAMPLE_QUEUE_BLOCK];
++    uint16_t count=d->frozen_remaining<MT_SAMPLE_QUEUE_BLOCK ?
++                   d->frozen_remaining : MT_SAMPLE_QUEUE_BLOCK;
++    for(unsigned i=0;i<count;i++)
++        codes[i]=d->frozen_ring[(d->frozen_offset+i)%MT_LIVE_STOP_RING_SAMPLES];
++    mt_sample_queue_result q=mt_sample_queue_push_quantized(&d->queue,d->queue.next_index,
++        codes,count,count==d->frozen_remaining,discarded_lsb(d));
++    if(q!=MT_SAMPLE_QUEUE_OK) {
++        cause(d,2u);
++        mt_sample_queue_seal(&d->queue);
++        d->frozen_remaining=0;
++    } else {
++        d->frozen_offset=(uint16_t)((d->frozen_offset+count)%MT_LIVE_STOP_RING_SAMPLES);
++        d->frozen_remaining=(uint16_t)(d->frozen_remaining-count);
++    }
++    if(!d->frozen_remaining)d->frozen_ring=NULL;
+ }
+ static void terminate(mt_live_device *d,uint16_t reason,uint64_t n) {
+     mt_live_snapshot s;
+@@ -146,13 +175,20 @@
+         /* A sealed queue already records a gap; never append across that gap. */
+         if(!d->queue.sealed) {
+             for(b=0;b<s.tail_count;b++) {
++                if(s.frozen_ring && d->queue.used==MT_SAMPLE_QUEUE_SLOTS) {
++                    d->frozen_ring=s.frozen_ring;
++                    d->frozen_offset=(uint16_t)((s.frozen_offset+b*MT_SAMPLE_QUEUE_BLOCK)%MT_LIVE_STOP_RING_SAMPLES);
++                    d->frozen_remaining=(uint16_t)((s.tail_count-b-1u)*MT_SAMPLE_QUEUE_BLOCK+
++                                                   s.tail[s.tail_count-1u].count);
++                    break;
++                }
+                 mt_sample_queue_result q=mt_sample_queue_push_quantized(&d->queue,s.tail[b].first_index,
+                     s.tail[b].codes,s.tail[b].count,b+1u==s.tail_count,discarded_lsb(d));
+                 if(q!=MT_SAMPLE_QUEUE_OK) { cause(d,q==MT_SAMPLE_QUEUE_FULL?1u:2u); break; }
+             }
+         }
+     }
+-    mt_sample_queue_seal(&d->queue);
++    if(!d->frozen_remaining)mt_sample_queue_seal(&d->queue);
+     if(!d->hardware_off) {
+         cause(d,5);
+         /* A still-unquiesced producer has no certified final endpoint. */
+@@ -488,6 +524,7 @@
+     mt_wire_message m; mt_sample_block block;
+     uint8_t type=0; uint32_t request=0;
+     *error=MT_LIVE_ERR_NONE;
++    if(d->state==MT_LIVE_DRAINING)refill_stopped_tail(d);
+     if(d->tx_length)return 1;
+     if(d->mode==5u && (d->state==MT_LIVE_STREAMING || d->state==MT_LIVE_DRAINING) &&
+        (!batch_idle(d) || (d->queue.used && !d->want_error && !d->want_caps && !d->want_start)))
+@@ -523,6 +560,7 @@
+         if(!stage_data(d,&m,error))return 0;
+         type=DATA;
+     } else if(d->want_end) {
++        if(d->frozen_remaining)return 0;
+         if(d->mode==5u && (!d->hardware_off || d->queue.used || !batch_idle(d)))return 0;
+         type=END; m.payload_length=40;
+         w32(m.payload,d->generation); w32(m.payload+4,d->mode); w64(m.payload+8,d->prefix_end);

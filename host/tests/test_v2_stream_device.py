@@ -132,8 +132,8 @@ class V2StreamDeviceTests(unittest.TestCase):
                 bridge._timer.stop()
                 frames = []
                 bridge.live_ready.connect(frames.append)
-                old = SimpleNamespace(source=SimpleNamespace(revision=7))
-                current = SimpleNamespace(source=SimpleNamespace(revision=8))
+                old = SimpleNamespace(source=SimpleNamespace(revision=7, config_revision=0))
+                current = SimpleNamespace(source=SimpleNamespace(revision=8, config_revision=0))
                 try:
                     bridge._deliver(old)  # Already queued before admission.
                     self.assertIs(bridge._latest, old)
@@ -197,7 +197,7 @@ class V2StreamDeviceTests(unittest.TestCase):
         self.assertTrue(bridge.start_live())  # Clean Stop permits a new generation.
         self.wait(lambda: bridge.state.phase == "preview")
 
-    def test_direct_record_unknown_tail_preserves_prefix_and_blocks_restart(self):
+    def test_demo_record_unknown_tail_preserves_prefix_across_restart(self):
         bridge = self.bridge(peer=PacedStreamPeer(unknown_tail=True))
         path = self.root / "unknown.mtstream"
         self.assertTrue(bridge.record(path))
@@ -211,7 +211,15 @@ class V2StreamDeviceTests(unittest.TestCase):
         self.assertIsNone(recording.terminal.loss_samples)
         self.assertIsNone(recording.terminal.device_generated_end_sample_index)
         self.assertTrue(recording.terminal.terminal_observed)
-        self.assertFalse(bridge.start_live())
+        self.assertEqual(recording.terminal.reason, "stopped")
+        self.assertIsNone(recording.terminal.failure)
+        self.assertEqual(bridge.state.phase, "stopped unknown tail")
+        original = path.read_bytes()
+        revision = bridge.state.revision
+        # A matching Stop acknowledgement permits a new synthetic generation.
+        self.assertTrue(bridge.start_live())
+        self.wait(lambda: bridge.state.phase == "preview" and bridge.state.revision > revision)
+        self.assertEqual(path.read_bytes(), original)
         self.assertEqual(open_verified_context(path).context.input_profile, UNKNOWN_PROFILE)
 
     def test_companion_failure_and_hash_mismatch_never_claim_success(self):

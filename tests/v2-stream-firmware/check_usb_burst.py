@@ -71,13 +71,27 @@ def main():
     (out / "mt_usb_epoch.c").write_text(epoch_c, encoding="utf-8")
     preamble = read(Path(__file__).with_name("usb_burst_model.c"))
     constants = "\n".join(re.findall(r"(?m)^#define U_[^\n]+", common)) + "\n"
+    build = receipt["config"]["firmware_build"]
+    measured_gate = build in (0x56325351, 0x56325352)
+    ack_err = build == 0x56325352
+    if measured_gate:
+        header = read(image / "patched/v2/platform/mt_usb_gate.h")
+        (out / "mt_usb_gate.h").write_text(header, encoding="utf-8")
+        constants += f'#include "mt_usb_gate.h"\n#define MT_TEST_ERR_ACK {int(ack_err)}\n'
     bodies = ["static volatile bool mt_ctr_deferred, mt_irq_held;\nstatic unsigned mt_tx_burst_left;\nstatic uint16_t mt_tx_burst_counter;\n",
               "bool mt_usb_fsdev_irq_held(void);\n"]
     for name in ("fsdev_int_enable", "fsdev_int_disable"):
         bodies.append(function(stm, name))
     for name in ("ep_write",):
         bodies.append(function(common, name))
-    for name in ("mt_tx_timer_ready", "mt_tx_burst_time_ok", "handle_ctr_tx", "mt_usb_fsdev_ctr_deferred", "mt_usb_fsdev_irq_held",
+    for name in ("mt_tx_timer_ready", "mt_tx_burst_time_ok"):
+        bodies.append(function(dcd, name))
+    if measured_gate:
+        gate = read(image / "patched/v2/platform/mt_usb_gate.c")
+        bodies += ["bool mt_usb_fsdev_lifecycle_pending(void);",
+                   function(gate, "mt_gate_condition"), function(dcd, "mt_gate_time"),
+                   function(dcd, "mt_gate_continue")]
+    for name in ("handle_ctr_tx", "mt_usb_fsdev_ctr_deferred", "mt_usb_fsdev_irq_held",
                  "mt_usb_fsdev_lifecycle_pending", "mt_usb_fsdev_irq_hold",
                  "mt_usb_fsdev_irq_grant", "dcd_int_enable", "dcd_int_disable",
                  "dcd_int_handler"):
@@ -91,7 +105,7 @@ def main():
                           r"model_istr_write(\1);", body)
     reads = body.count("FSDEV_REG->ISTR")
     body = body.replace("FSDEV_REG->ISTR", "model_istr_read()")
-    if writes != 8 or reads != 6:
+    if writes != 8 + int(ack_err) or reads != 6:
         raise ValueError(f"Unexpected ISTR instrumentation: {writes=} {reads=}")
     code = preamble.replace("/* CONSTANTS */", constants).replace("/* BODIES */", body)
     source = out / "gate.c"

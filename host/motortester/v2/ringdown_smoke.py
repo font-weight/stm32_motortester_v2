@@ -8,6 +8,7 @@ import time
 import traceback
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 
 
@@ -15,6 +16,7 @@ def run(output):
     from PySide6 import QtWidgets
     from .unified_gui import MainWindow
     from .ringdown import read_ringdown
+    from .ringdown_detection import detect_damped_tails
     from .ringdown_examples import write_capture, write_series
     from .stream_device import default_event_config
 
@@ -139,6 +141,15 @@ def run(output):
             check('Too short interval shows a reason, no invented damping',
                   not r.result.available and bool(r.result.reason) and r.result.tau_s is None)
             shot('02-short-interval.png')
+            r.detect_button.click()
+            wait(lambda: r.detected_report is not None and r.peaks_item.isVisible(), 'Automatic single frame')
+            check('Automatic detection locates the tail without claiming a coil verdict',
+                  r.detected_report.detected and r.detected_report.single_frame
+                  and len(r.peaks_item.getData()[0]) == 5
+                  and 'Состояние катушки требует отдельной проверки' in r.readout.text())
+            shot('05-auto-single.png')
+            v._select_event(archive.event)
+            assert r._bind_reader()
 
             clipped_path, clipped, tail = write_capture(output/'clipped.mtshot', kind='clipped')
             sustained_path, sustained, sustained_tail = write_capture(output/'sustained.mtshot', kind='sustained')
@@ -153,7 +164,7 @@ def run(output):
                 wait(lambda: p.archive is not None and p.archive.identity == clipped.identity
                      and v._measurement_completed is not None and not r.runner.busy, 'Source replacement')
                 check('Source replacement removes previous results, peaks and series',
-                      r.result is None and not r.series and not r.peaks_item.isVisible())
+                      r.result is None and r.detected_report is None and not r.series and not r.peaks_item.isVisible())
             r.propose()
             wait(lambda: r._operation is None and not r.runner.busy, 'Clipped proposal refusal')
             check('Automatic proposal cannot silently bypass rail codes', r.suggestion is None and r.result is None)
@@ -169,10 +180,39 @@ def run(output):
             wait(lambda: not r.runner.busy and r._operation is None, 'Sustained proposal')
             calculate(*sustained_tail)
             check('Sustained oscillation is not reported as damped', not r.result.available and r.result.tau_s is None)
+            r.detect_button.click()
+            wait(lambda: r.detected_report is not None and not r.detection_runner.busy, 'Automatic sustained refusal')
+            check('Series detector also refuses sustained amplitudes',
+                  not r.detected_report.detected and not r.peaks_item.isVisible())
 
-            assert window.open_path(inverted_path)
-            wait(lambda: p.archive is not None and p.archive.identity == inverted.identity
-                 and v._measurement_completed is not None, 'Canonical 10 bit inverted fixture')
+            entered, released = Event(), Event()
+            previous_report = r.detected_report
+            previous_cancel = []
+
+            def slow_detection(reader, events, *, single_frame, stop_requested):
+                if reader.identity == sustained.identity:
+                    previous_cancel.append(stop_requested)
+                    entered.set()
+                    assert released.wait(10), 'Previous detection was not released'
+                    return previous_report
+                return detect_damped_tails(reader, events, single_frame=single_frame, stop_requested=stop_requested)
+
+            with patch('motortester.v2.ringdown_ui.detect_damped_tails', side_effect=slow_detection):
+                try:
+                    r.detect_button.click()
+                    wait(entered.is_set, 'Previous detection starts')
+                    assert window.open_path(inverted_path)
+                    wait(lambda: p.archive is not None and p.archive.identity == inverted.identity
+                         and v._measurement_completed is not None, 'Canonical 10 bit inverted fixture')
+                    check('A new file can be checked while a cancelled job finishes',
+                          r.detect_button.isEnabled() and r.detected_report is None and previous_cancel[0]())
+                    r.detect_button.click()
+                finally:
+                    released.set()
+                wait(lambda: r.detected_report is not None and not r.detection_runner.busy, 'New file detection')
+                check('Only the new file publishes a delayed detection result',
+                      r.detected_report.detected and r.detected_report.fs_hz == 150000)
+            v._select_event(p.archive.event)  # Undo the automatic zoom for the manual interval below.
             r.propose()
             wait(lambda: not r.runner.busy and r._operation is None, 'Inverted proposal')
             calculate(*inverted_tail)
@@ -197,6 +237,21 @@ def run(output):
             check('Series aggregates three distinct events with spread', len(r.series) == 3 and 'Серия 3/20' in r.readout.text())
             window.auto_scale()
             shot('04-distinct-event-series.png')
+            r.detect_button.click()
+            wait(lambda: r.detected_report is not None and r.peaks_item.isVisible(), 'Automatic file series')
+            check('Found repeatable damped tails in all five artificial events',
+                  r.detected_report.detected and r.detected_report.checked == r.detected_report.candidates == 5)
+            check('Check retains the selected frame and reports its own status',
+                  v._event == events[-1] and 'Кадр 3 · затухание обнаружено' in r.readout.text())
+            v._select_event(v._events[3])
+            wait(lambda: not v.busy and r.peaks_item.isVisible(), 'Next frame markers')
+            r.example_button.click()
+            wait(lambda: not v.busy and r.peaks_item.isVisible(), 'Zoom next frame tail')
+            frame = r.detected_report.frame_at(v._event.trigger_index)
+            check('Show tail zooms the new frame instead of jumping to a different example',
+                  v._event == v._events[3] and 'Кадр 4 · затухание обнаружено' in r.readout.text()
+                  and tuple(r.peaks_item.getData()[1]) == tuple(code for _, code in frame.tail.peaks))
+            shot('06-auto-series.png')
             r.toggle.click()
             check('Collapsing analysis restores ordinary readouts',
                   not r.isVisible() and p.measurement_label.isVisible() and p.event_frequency.isVisible())

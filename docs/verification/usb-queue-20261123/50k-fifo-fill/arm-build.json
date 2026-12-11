@@ -1,0 +1,29 @@
+{
+  "scope": "ARM build and offline resource comparison",
+  "hardware_tested": false,
+  "firmware_written": false,
+  "baseline": {
+    "build": "0x5632534e",
+    "bin_bytes": 49744,
+    "bin_sha256": "abc20c98a870c082fce3cb6fab8e0789aa7bd42e53c5bf342861d0c9d3c37714",
+    "elf_sha256": "bb479dc312f68c4636a5dc1b79514393f0a31a4eb17e6ed3581a7db4946322f1",
+    "size": "   text\t   data\t    bss\t    dec\t    hex\tfilename\r\n  49616\t    128\t  12156\t  61900\t   f1cc\tMotortesterV2-stream-candidate.elf\r\n",
+    "conditional_aligned_stack_bytes": 6352,
+    "reserved_stack_bytes": 8192
+  },
+  "candidate": {
+    "build": "0x5632534f",
+    "bin_bytes": 49964,
+    "bin_sha256": "b7a6b7288ff6221255cb69a30758998f5c30561ba504e592f0c583ff3b86322b",
+    "elf_sha256": "d6795b82e351b81a89a53f5123e5b53320af1ede5f2c9b5dfcae2180d1d65851",
+    "size": "   text\t   data\t    bss\t    dec\t    hex\tfilename\r\n  49836\t    128\t  12156\t  62120\t   f2a8\tMotortesterV2-stream-candidate.elf\r\n",
+    "conditional_aligned_stack_bytes": 6352,
+    "reserved_stack_bytes": 8192
+  },
+  "changed_patched_source": [
+    "dcd_stm32_fsdev.c",
+    "v2/app/mt_live_runtime.c",
+    "v2/platform/mt_usb_ctr.h"
+  ],
+  "build_command": ".\\.venv\\Scripts\\python.exe -I -B firmware\\v2-stream\\build_windows.py --output build\\usb-queue-20261123-fw-03"
+}

@@ -1,0 +1,147 @@
+{
+  "schema": "motortester-sk-usb-gate-v1-offline",
+  "status": "VALID_WITH_LIMITS",
+  "accepted_frozen_record": true,
+  "errors": [],
+  "warnings": [
+    "lifecycle_invalid",
+    "observation_cap",
+    "last_decision_is_historical_not_applicable_to_held"
+  ],
+  "physical_identity_verified": false,
+  "timing_qualified": false,
+  "raw": {
+    "magic": 1297368881,
+    "flags": 2311,
+    "publication_serial": 2,
+    "event_cycle": 2704999933,
+    "total_len": 307,
+    "queued_len": 64,
+    "evaluated_age_us": 65535,
+    "remaining_budget": 5,
+    "decision": 8
+  },
+  "history": {
+    "publication_serial": 2,
+    "decision": "hold_lifecycle",
+    "transfer_association_active_before_N_CLOSING": false,
+    "total_len": 307,
+    "queued_len_before_IN_handler_or_after_publication": 64,
+    "evaluated_TIM2_age_us": null,
+    "remaining_budget": 5,
+    "zlp": false,
+    "metadata_valid": true
+  },
+  "nominal_event_timing": null,
+  "pre_closing_episode_applicable": false,
+  "current64_causal_attribution_available": false,
+  "same_episode_as_later64_proven": false,
+  "first_sha256": "0dffa98bd89fed9a8d093332b4e5a567b5d980d134cb35f1c91114fba2d4f057",
+  "second_sha256": "0dffa98bd89fed9a8d093332b4e5a567b5d980d134cb35f1c91114fba2d4f057",
+  "paired_progress": {
+    "schema": "motortester-sg-progress-v1-offline",
+    "errors": [],
+    "warnings": [
+      "cap_overshoot",
+      "checkpoint_freeze_not_acquisition_stop"
+    ],
+    "accepted_frozen_record": true,
+    "physical_identity_verified": false,
+    "timing_qualified": false,
+    "raw": {
+      "magic": 1297370673,
+      "flags": 2572,
+      "generation": 3,
+      "nonce_low": 863483031,
+      "nonce_high": 1511552402,
+      "begin_cycle": 2704163276,
+      "end_cycle": 2722170318,
+      "prepare_cycles": 3223906,
+      "positive_bytes": 27630,
+      "last_positive_cycle": 2722072195,
+      "max_positive_gap_cycles": 827514,
+      "prepare_count": 470,
+      "positive_count": 90,
+      "zero_space_count": 339,
+      "zero_other_count": 0,
+      "tx_offset": 0,
+      "tx_length": 307,
+      "stage_count": 0,
+      "fifo_free": 77,
+      "stage_phase": 0,
+      "queue_used": 6,
+      "snapshot_bits": 15,
+      "close_kind": 5
+    },
+    "nominal_timing": {
+      "elapsed_cycles": 18007042,
+      "elapsed_ms_at_assumed_72MHz": 250.09780555555557,
+      "completed_prepare_us_at_assumed_72MHz": 44776.47222222222,
+      "max_no_positive_us_at_assumed_72MHz": 11493.25,
+      "close_tail_no_positive_cycles": 98123,
+      "qualification": "Conditional modulo arithmetic: assumes uninterrupted DWT and less than one wrap. Includes IRQ and observer work; not CPU share, calibrated time or WCET."
+    },
+    "first_sha256": "5c11083b68a720f64dc4e605607f7fee652cb6feea6b8cf98557e187f285bc5b",
+    "second_sha256": "5c11083b68a720f64dc4e605607f7fee652cb6feea6b8cf98557e187f285bc5b",
+    "nonce_hex": "5a1875923377b497",
+    "raw_flag_names": [
+      "have_positive",
+      "core_snapshot",
+      "cap_overshoot"
+    ],
+    "close_kind": "cap",
+    "primary_reason": 0,
+    "expected_build": "0x5632534e",
+    "declared_image_sha256": "abc20c98a870c082fce3cb6fab8e0789aa7bd42e53c5bf342861d0c9d3c37714",
+    "core_snapshot": {
+      "tx_offset": 0,
+      "tx_length": 307,
+      "stage_count": 0,
+      "queue_used": 6,
+      "stage_phase": "empty",
+      "start_ack_pending": false
+    },
+    "USB_snapshot": {
+      "fifo_free_bytes": 77,
+      "held": true,
+      "deferred": true,
+      "task_ready": true
+    },
+    "status": "VALID_WITH_LIMITS",
+    "limits": [
+      "These are saved bytes and declared identity pins; physical image/readback and operator chronology are separate evidence.",
+      "positive_bytes are known DATA FIFO acceptance before freeze, not USB delivery, complete frames or committed sample prefix.",
+      "Unknown writes and unsaved partial prepare time cannot be reconstructed from zero counts.",
+      "The final no-positive interval includes the tail through first close; without positives it starts at begin.",
+      "250ms cap is a checkpoint for observation only; actual end and overshoot are retained.",
+      "No throughput fix, losslessness, analog accuracy or calibrated sampling rate follows from a valid record."
+    ]
+  },
+  "expected_build": "0x5632534e",
+  "declared_image_sha256": "abc20c98a870c082fce3cb6fab8e0789aa7bd42e53c5bf342861d0c9d3c37714",
+  "nonce_hex": "5a1875923377b497",
+  "generation": 3,
+  "raw_flag_names": [
+    "has_publication",
+    "lifecycle_invalid",
+    "observation_cap"
+  ],
+  "decision": "hold_lifecycle",
+  "later_USB64_snapshot": {
+    "fifo_free_bytes": 77,
+    "held": true,
+    "deferred": true,
+    "task_ready": true
+  },
+  "later_snapshot_relation": "historical_decision_not_applicable_to_held",
+  "limits": [
+    "Gate24 has no embedded session/image identity: saved64/136, declared pins, exact source/readback and single-boot chronology are separate evidence.",
+    "The publication serial is an EP0x82 transfer cookie, not DATA sequence, sample count or USB packet count; queued bytes are staged in PMA, not host delivery.",
+    "APPLICABLE names the last episode before N CLOSING only. USB64 is later: HELD0 exposes skew, HELD1 never proves the same episode. Current64 attribution is always unavailable.",
+    "Grant, other ISR, failed submit, lifecycle and sticky-invalid history cannot be treated as the current held cause. Unknown fields stay unknown.",
+    "CAP is an observation checkpoint, not acquisition stop; this bank cannot explain a later failure.",
+    "Evaluated age is the existing modulo TIM2 decision operand, not a fresh freeze-time measurement or a 500us WCET guarantee.",
+    "No stable sampling/USB throughput, losslessness or analog accuracy follows from a valid diagnostic record."
+  ],
+  "legacy_report_sha256": "78fa2c16ee4a9b2db98efa148273dc2a8cd74ed9351382a81df0d076925d27ff"
+}

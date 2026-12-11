@@ -1,0 +1,13 @@
+--- a/v2/platform/adc_timer_dma.h
++++ b/v2/platform/adc_timer_dma.h
+@@ -209,6 +209,10 @@
+     mt_adc_dma_fault_t first_fault;
+     uint16_t samples[MT_ADC_DMA_SAMPLES];
+ } mt_adc_dma_stop_snapshot_t;
++/* Stop and verify the circular DMA storage. When stop_dma_known is true the
++ * stop_offset/count/index describe immutable samples until the next start.
++ * No new acquisition or peripheral owner may coexist with a retained view. */
++mt_adc_dma_result_t mt_adc_dma_freeze_ring(mt_adc_dma_t *driver);
+ /* One-time foreground opt-in before starting, while stopped and unowned.
+  * Does not perform MMIO or certify off. Do not mix legacy control with this mode.
+  */

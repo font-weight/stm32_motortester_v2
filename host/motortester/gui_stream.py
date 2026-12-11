@@ -14,16 +14,18 @@ import struct
 import threading
 from typing import Callable
 
+import numpy as np
 from PySide6 import QtCore, QtWidgets
 import pyqtgraph as pg
 
+from .display_filter import OverviewBins, detail_points, median3
 from .gui import STYLE, _label
 from .stream_model import StreamBlock, StreamError, StreamIdentity, uint
 from .stream_provenance import profile_for_identity, provenance_text
 from . import stream_recording as storage
 from .stream_recording import AttemptReport, StreamRecording, recover, recover_attempt
 from .stream_view import (DetectorStatus, Discontinuity, DisplayPoint, Envelope, EventConfig,
-                          EventDetector, EventEntry, Viewport, minmax_envelope)
+                          EventDetector, EventEntry, Viewport, minmax_envelope, _block, _reader)
 
 DETAIL_SAMPLES = 65536
 POINT_BUDGET = 2048
@@ -256,6 +258,7 @@ class Summary:
     covered_until: int
     bin_samples: int
     complete: bool
+    filtered_points: tuple[DisplayPoint, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,6 +276,11 @@ class PlotPayload:
     outcome: str
     overview: bool = False
     bin_samples: int = 1
+    filter_notice: str = ""
+
+
+def _envelope_outcome(env):
+    return "; ".join(dict.fromkeys((env.outcome, *(fault.reason for fault in env.discontinuities))))
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,10 +297,33 @@ class _HeldReader:
         return self.snapshot.raw_available_start
 
     @property
+    def _interrupted_envelope(self):
+        # A capture has its own contiguous raw bytes and no live envelope.
+        # A soft viewport clip (e.g. earlier than the ring) limits only that
+        # frame. In contrast, bytes after an observed gap cannot support a
+        # median, cursor or measurement across the boundary, even after panning.
+        env = getattr(self.snapshot, "envelope", None)
+        if env is not None and env.outcome in (
+                "loss", "overlap", "range_violation", "identity_changed", "short_read"):
+            return env
+        return None
+
+    @property
     def end_sample_index(self):
+        env = self._interrupted_envelope
+        if env is not None:
+            return max(self.first_sample_index, min(self.snapshot.end_sample_index, env.covered_until))
         return self.snapshot.end_sample_index
 
+    def outcome(self, selection, fallback):
+        env = self._interrupted_envelope
+        if env is not None and selection.stop > self.end_sample_index:
+            return _envelope_outcome(env)
+        return fallback
+
     def iter_raw(self, start_sample_index, end_sample_index, chunk_samples=8192):
+        if not self.first_sample_index <= start_sample_index <= end_sample_index <= self.end_sample_index:
+            raise ValueError("Участок вне непрерывных исходных данных удержанного кадра")
         for start in range(start_sample_index, end_sample_index, chunk_samples):
             stop = min(start + chunk_samples, end_sample_index)
             lo, hi = start - self.first_sample_index, stop - self.first_sample_index
@@ -306,22 +337,60 @@ def _payload(selection, segments, fs, covered_until, outcome, *, overview=False,
     return PlotPayload(selection, arrays, covered_until, outcome, overview, bin_samples)
 
 
-def _detail(recording, selection, cancelled):
+def _filtered_detail(reader, selection, cancelled, *, outcome=None):
+    """Use one adjacent raw sample on each available side for zoom-invariant peaks."""
+    if selection.width > DETAIL_SAMPLES:
+        raise ValueError("Превышен диапазон детального графика")
+    source_key, first, end = _reader(reader)
+    start, stop = max(first, selection.start), min(end, selection.stop)
+    fs = reader.identity.nominal_fs_hz
+    if outcome is None:
+        outcome = "complete" if start == selection.start and stop == selection.stop else "partial_range"
+    if isinstance(reader, _HeldReader):
+        outcome = reader.outcome(selection, outcome)
+    if start >= stop:
+        return _payload(selection, (), fs, selection.start, outcome)
+    left, right = max(first, start - 1), min(end, stop + 1)
+    raw = bytearray()
+    expected = left
+    for block in reader.iter_raw(left, right):
+        if cancelled.is_set():
+            return None
+        key, block_start, block_end, data = _block(block)
+        if key != source_key or block_start != expected or block_end > right:
+            raise ValueError("Разрыв исходных отсчётов при сглаживании")
+        raw.extend(data)
+        expected = block_end
+    if expected != right:
+        raise ValueError("Неполное чтение исходных отсчётов при сглаживании")
+    codes = median3(raw)[start-left:stop-left]
+    max_bins = (POINT_BUDGET - 2) // 2
+    width = (selection.width + max_bins - 1) // max_bins
+    points = detail_points(codes, start, width)
+    return _payload(selection, (points,), fs, stop, outcome)
+
+
+def _detail(recording, selection, cancelled, *, smoothing=False):
     if cancelled.is_set():
         return None
+    if smoothing:
+        return _filtered_detail(recording, selection, cancelled)
     env = minmax_envelope(recording, Viewport(selection.start, selection.stop), POINT_BUDGET)
     if cancelled.is_set():
         return None
-    reason = env.outcome
-    if env.discontinuities:
-        reason += "; " + "; ".join(d.reason for d in env.discontinuities)
+    reason = _envelope_outcome(env)
+    if isinstance(recording, _HeldReader):
+        reason = recording.outcome(selection, reason)
     return _payload(selection, env.segments, recording.identity.nominal_fs_hz,
                     env.covered_until, reason)
 
 
-def _overview(summary, selection, fs):
-    points = tuple(p for p in summary.points if selection.start <= p.sample_index < selection.stop)
-    return _payload(selection, (points,), fs, min(selection.stop, summary.covered_until),
+def _overview(summary, selection, fs, *, smoothing=False):
+    source = summary.filtered_points if smoothing else summary.points
+    points = tuple(p for p in source if selection.start <= p.sample_index < selection.stop)
+    # A running centred median still needs the right neighbour of its last sample.
+    covered = summary.covered_until - int(smoothing and not summary.complete)
+    return _payload(selection, (points,), fs, min(selection.stop, covered),
                     "complete" if summary.complete else "building", overview=True,
                     bin_samples=summary.bin_samples)
 
@@ -334,16 +403,11 @@ class _Scan:
         self.bin_samples = max(1, (recording.end_sample_index - self.position + SUMMARY_BINS - 1) // SUMMARY_BINS)
         self.detector = EventDetector(config, capacity) if config is not None else None
         self.finished = False
-        self._points = []
-        self._bin = None
-        self._first = self._low = self._high = self._last = None
-
-    def _flush_bin(self):
-        if self._first is not None:
-            # At most four original samples per bin; never averaged/fabricated.
-            unique = {p.sample_index: p for p in (self._first, self._low, self._high, self._last)}
-            self._points.extend(unique[index] for index in sorted(unique))
-            self._first = None
+        self._raw_bins = OverviewBins(self.position, self.bin_samples)
+        self._filtered_bins = (OverviewBins(self.position, self.bin_samples)
+                               if recording.end_sample_index - self.position > DETAIL_SAMPLES else None)
+        self._filter_tail = b""
+        self._filter_next = self.position
 
     def step(self, cancelled):
         recording = self.recording
@@ -357,39 +421,35 @@ class _Scan:
                 raise ValueError("Разрыв исходной записи при индексировании")
             if self.detector is not None and self.detector.status.outcome == "running":
                 self.detector.feed(block)
-            for index, (code,) in enumerate(struct.iter_unpack("<H", block.raw_u16le), self.position):
-                bin_number = (index - recording.first_sample_index) // self.bin_samples
-                if bin_number != self._bin:
-                    self._flush_bin()
-                    self._bin = bin_number
-                point = DisplayPoint(index, code)
-                if self._first is None:
-                    self._first = self._low = self._high = point
-                if code < self._low.code:
-                    self._low = point
-                if code > self._high.code:
-                    self._high = point
-                self._last = point
+            raw = block.raw_u16le
+            self._raw_bins.add(self.position, np.frombuffer(raw, dtype='<u2'))
+            if self._filtered_bins is not None:
+                # Delay a block's final centre until its right neighbour is
+                # verified; retain two raw samples even across separate scan jobs.
+                origin = self.position - len(self._filter_tail) // 2
+                joined = self._filter_tail + raw
+                end = block.end_sample_index - int(block.end_sample_index < recording.end_sample_index)
+                codes = median3(joined)[self._filter_next-origin:end-origin]
+                self._filtered_bins.add(self._filter_next, codes)
+                self._filter_next = end
+                self._filter_tail = joined[-4:]
             self.position = block.end_sample_index
         if self.position != stop:
             raise ValueError("Неполное чтение исходной записи при индексировании")
         self.finished = self.position == recording.end_sample_index
         if self.finished:
-            self._flush_bin()
             if self.detector is not None:
                 terminal = recording.terminal
                 reason = "stopped" if recording.clean_stop_reported else (
                     "source_fault" if terminal and terminal.failure else "unknown_loss")
                 self.detector.finish(reason)
-        points = tuple(self._points)
-        if self._first is not None:
-            unique = {p.sample_index: p for p in (self._first, self._low, self._high, self._last)}
-            points += tuple(unique[index] for index in sorted(unique))
+        points = self._raw_bins.snapshot()
+        filtered = self._filtered_bins.snapshot() if self._filtered_bins is not None else ()
         status = self.detector.status if self.detector else None
         entries = () if self.detector is None else tuple(
             event for offset in range(0, status.indexed_events, 256)
             for event in self.detector.page(offset, 256))
-        return ScanProgress(Summary(points, self.position, self.bin_samples, self.finished), entries, status)
+        return ScanProgress(Summary(points, self.position, self.bin_samples, self.finished, filtered), entries, status)
 
 
 @dataclass(frozen=True, slots=True)
@@ -533,6 +593,7 @@ class StreamViewerPanel(QtWidgets.QWidget):
     """
     view_requested = QtCore.Signal(object)  # User intent only, not per-block traffic.
     plot_drawn = QtCore.Signal()
+    display_filter_notice = QtCore.Signal(str)
     inspection_reset = QtCore.Signal()  # A held measurement cannot cross this boundary.
     source_reset = QtCore.Signal()  # Only replacement of the recording/live source.
 
@@ -556,6 +617,7 @@ class StreamViewerPanel(QtWidgets.QWidget):
         self._first = self._end = None
         self.selection = None
         self.follow_tail = False
+        self.display_smoothing = False
         self._updating_plot = False
         self._display_origin = 0
         self._last_live = None
@@ -709,6 +771,7 @@ class StreamViewerPanel(QtWidgets.QWidget):
             raise RuntimeError("Панель закрыта")
         self.inspection_reset.emit()
         self.source_reset.emit()
+        self.display_filter_notice.emit("")
         self._cancel.set()
         self._cancel = threading.Event()
         self._source += 1
@@ -859,6 +922,20 @@ class StreamViewerPanel(QtWidgets.QWidget):
             self._mailbox.live = snapshot
             return True
 
+    def change_live_index(self, config, revision):
+        """Start a new threshold index on the same raw acquisition and viewport."""
+        with self._mailbox.lock:
+            self._mailbox.live_config = config
+            self._mailbox.live_config_revision = revision
+            self._mailbox.live_progress = self._mailbox.live_terminal = self._mailbox.live = None
+        self._config = config
+        self._events = ()
+        self._event = self._event_notice = None
+        self._last_live = None
+        self._pending = None
+        self._revision += 1
+        self._actions()
+
     def _consume_live(self, snapshot):
         self._latest_live_sequence = snapshot.sequence
         self._first, self._end = snapshot.first_sample_index, snapshot.end_sample_index
@@ -914,13 +991,19 @@ class StreamViewerPanel(QtWidgets.QWidget):
             return
         self._revision += 1
         selection, fs, cancelled = self.selection, snapshot.identity.nominal_fs_hz, self._cancel
+        smoothing = self.display_smoothing
         def operation():
             if cancelled.is_set():
                 return None
             snapshot.__post_init__()
-            outcome = env.outcome
-            if env.discontinuities:
-                outcome += "; " + "; ".join(d.reason for d in env.discontinuities)
+            outcome = _envelope_outcome(env)
+            if smoothing:
+                if snapshot.raw_u16le is None:
+                    return PlotPayload(selection, (), env.covered_until, outcome,
+                                       filter_notice="Сглаживание недоступно: в кадре нет исходных отсчётов.")
+                if not env.samples_read:
+                    return _payload(selection, (), fs, env.covered_until, outcome)
+                return _filtered_detail(_HeldReader(snapshot), selection, cancelled, outcome=outcome)
             return _payload(selection, env.segments, fs, env.covered_until, outcome)
         self._submit(_Request(self._source, self._revision, "live", snapshot, operation))
         self._actions()
@@ -928,6 +1011,28 @@ class StreamViewerPanel(QtWidgets.QWidget):
     def _consume_live_view(self, snapshot):
         """Optional derived view owns this frame after metadata was accepted."""
         return False
+
+    def set_display_smoothing(self, enabled):
+        """Redraw from the same raw selection; preserve held frame, trigger and transport."""
+        enabled = bool(enabled)
+        if self.display_smoothing == enabled:
+            return
+        self.display_smoothing = enabled
+        self.display_filter_notice.emit("")
+        if self.selection is None or self._closed:
+            return
+        self._revision += 1
+        self._pending = None
+        self.curve.setData([], [])
+        if self._source_failure or self._event_notice:
+            self.display_filter_notice.emit("Исходный участок недоступен для перерисовки.")
+            return
+        if self._recording is None and self._held_live is None and self._last_live is not None:
+            self._consume_live(self._last_live)
+        else:
+            # Bypass measurement invalidation on viewport changes: the same
+            # source and indices still describe the cursors and measurements.
+            StreamViewerPanel._request_plot(self)
 
     def select_range(self, start, stop, *, hold_live=True, follow_tail=False):
         if self._identity is None or self._first is None or self._first == self._end:
@@ -983,22 +1088,23 @@ class StreamViewerPanel(QtWidgets.QWidget):
         if self.selection is None:
             return
         selection, recording = self.selection, self._recording
+        smoothing = self.display_smoothing
         self.range_label.setText(f"Выбран raw [{selection.start}, {selection.stop}); {selection.width} отсчётов. Ожидание отображения…")
         if recording is None:
             if self._held_live is not None:
                 held, cancelled = self._held_live, self._cancel
                 self._submit(_Request(self._source, self._revision, "held", held,
-                    lambda: _detail(_HeldReader(held), selection, cancelled)))
+                    lambda: _detail(_HeldReader(held), selection, cancelled, smoothing=smoothing)))
                 return
             self.view_requested.emit(selection)
             self._set_status("Ожидание precomputed envelope выбранного диапазона")
             return
         if selection.width <= DETAIL_SAMPLES:
             cancelled = self._cancel
-            operation = lambda: _detail(recording, selection, cancelled)
+            operation = lambda: _detail(recording, selection, cancelled, smoothing=smoothing)
         elif self._summary is not None:
             summary, fs = self._summary, recording.identity.nominal_fs_hz
-            operation = lambda: _overview(summary, selection, fs)
+            operation = lambda: _overview(summary, selection, fs, smoothing=smoothing)
         else:
             self._set_status("Широкий диапазон: ожидается ограниченный обзорный индекс")
             return
@@ -1074,9 +1180,12 @@ class StreamViewerPanel(QtWidgets.QWidget):
             # Freeze the available source codes, not just the event envelope.
             # Incoming acquisition must not evict the event being inspected.
             self._held_live = self._last_live
-        self.select_range(event.start_index, event.end_index, hold_live=False)
+        self.select_range(*self._event_range(event), hold_live=False)
         self._event = event
         self._actions()
+
+    def _event_range(self, event):
+        return event.start_index, event.end_index
 
     def next_event(self):
         if not self._events:
@@ -1209,6 +1318,9 @@ class StreamViewerPanel(QtWidgets.QWidget):
         finally:
             self._updating_plot = False
         kind = f"ОБЗОР · bin≤{payload.bin_samples}; границы частичных bins приблизительны" if payload.overview else "RAW DETAIL · first/min/max/last исходные точки"
+        if self.display_smoothing:
+            kind = (f"ОБЗОР · bin≤{payload.bin_samples}" if payload.overview else "График участка") + " · медиана 3 отсчётов"
+        self.display_filter_notice.emit(payload.filter_notice)
         self.range_label.setText(f"{kind}\nRaw [{payload.selection.start}, {payload.selection.stop}); локальный ноль = {payload.selection.start}; "
                                 f"покрытие до {payload.covered_until}; {payload.outcome}; Fs ном. {fs} Гц.")
         self._set_status("К хвосту" if self.follow_tail else "Выбранный диапазон удерживается")

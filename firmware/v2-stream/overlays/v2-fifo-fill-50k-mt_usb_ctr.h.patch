@@ -1,0 +1,10 @@
+--- a/v2/platform/mt_usb_ctr.h
++++ b/v2/platform/mt_usb_ctr.h
+@@ -8,6 +8,7 @@
+  * task work and the original cleanup/epoch conditions. No pending flag is
+  * cleared for fairness. No WCET, lossless transport or recovery from TIME_FAULT
+  * is claimed. TIME_FAULT is sticky and requires MCU reset. */
++bool mt_usb_fsdev_cdc_in_fully_staged(void);
+ bool mt_usb_fsdev_ctr_deferred(void);
+ bool mt_usb_fsdev_irq_held(void);
+ bool mt_usb_fsdev_lifecycle_pending(void);

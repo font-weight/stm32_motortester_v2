@@ -1,0 +1,159 @@
+{
+  "task": "DIP-V2-01e",
+  "date": "2026-11-30",
+  "reviewer": "/root/chapter1_critic",
+  "independent_of_author": true,
+  "base_sha": "2b287ac2b9419a49ab75d17b607c0a59d890b83a",
+  "level": "document editorial change only",
+  "verdict": "PASS",
+  "score": 9.775,
+  "score_exact": "9.775",
+  "threshold": 9.5,
+  "rubric": [
+    {
+      "criterion": "C1",
+      "weight": 0.3,
+      "score": 9.8,
+      "basis": "Удаление полное; краткий принцип, [7] и нумерация согласованы."
+    },
+    {
+      "criterion": "C2",
+      "weight": 0.2,
+      "score": 9.8,
+      "basis": "Нет висячих ссылок, потери источника или новых физических рейтингов."
+    },
+    {
+      "criterion": "C3",
+      "weight": 0.25,
+      "score": 9.8,
+      "basis": "Лично просмотрены страницы4–8, остальные1–3/9 побайтно совпали с ранее просмотренными; пакет и diff сверены независимо."
+    },
+    {
+      "criterion": "C4",
+      "weight": 0.15,
+      "score": 9.7,
+      "basis": "Связность и читаемость сохранены; плотность текста остаётся особенностью принятого оформления."
+    },
+    {
+      "criterion": "C5",
+      "weight": 0.1,
+      "score": 9.7,
+      "basis": "Вход и точные артефакты сохранены с хешами; пагинация зависит от авторского Word и шрифтов."
+    }
+  ],
+  "input_sha256": "effc36c910e0c0c949fa31caca4f184d9b9be00817efe88041dca196211d8624",
+  "docx_sha256": "4316d3fff87f9cf4b213d2b87b0679fd670e703bd2fd6f9453749c75be1afee7",
+  "delivered_path": "C:\\Users\\Alexandr\\Desktop\\New folder\\универ\\мотортестер 2\\готовые документы\\Раздел 1_Мотортестер_V2_итоговый.docx",
+  "open_findings": [],
+  "checks": {
+    "pages": 9,
+    "personally_viewed_final_pages": [
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "unchanged_hash_equal_to_previously_viewed_pages": [
+      1,
+      2,
+      3,
+      9
+    ],
+    "changed_parts": [
+      "word/document.xml",
+      "word/_rels/document.xml.rels"
+    ],
+    "removed_parts": [
+      "word/media/image2.png"
+    ],
+    "preserved_parts_byte_identical": 16,
+    "retained_images_byte_identical": [
+      "word/media/image1.png",
+      "word/media/image3.png"
+    ],
+    "tables_and_section_xml_unchanged": true,
+    "source7_preserved": true,
+    "caption_reference_alt_renumbered": true,
+    "heading1_3_table1_2_preserved": true,
+    "no_highlights_comments_tracked_changes": true
+  },
+  "limits": [
+    "No Word export repeated by critic.",
+    "No hardware, GUI, software or CAD tests.",
+    "Unchanged external sources not reopened.",
+    "Document PASS does not establish physical performance or electrical safety."
+  ],
+  "files": [
+    {
+      "path": "build\\diploma-chapter1-marked-20261130\\final.docx",
+      "sha256": "effc36c910e0c0c949fa31caca4f184d9b9be00817efe88041dca196211d8624",
+      "size": 268640
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\chapter.docx",
+      "sha256": "4316d3fff87f9cf4b213d2b87b0679fd670e703bd2fd6f9453749c75be1afee7",
+      "size": 132897
+    },
+    {
+      "path": "готовые документы\\Раздел 1_Мотортестер_V2_итоговый.docx",
+      "sha256": "4316d3fff87f9cf4b213d2b87b0679fd670e703bd2fd6f9453749c75be1afee7",
+      "size": 132897
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\chapter.pdf",
+      "sha256": "d1544b6338a48a23ef114ff6c6a3f91f4c7bb5efd83ec7b0274ad4e51b3bdb03",
+      "size": 255170
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\author-evidence.json",
+      "sha256": "3ef2df6173a9a3d91bab2d2293b1c97e45f670228701ebc9ef5ff58cdc0791f9",
+      "size": 642
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-1.png",
+      "sha256": "9e196947cd7ba844c8ed087bbdf3114bf4806c8f33f286bf838ca9bcdf0cc21a",
+      "size": 352811
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-2.png",
+      "sha256": "ebcd3cdfc10cdcdd3bc371cb9c0ce24ce510bc6c70f3e5c5471d54b9c782651f",
+      "size": 468941
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-3.png",
+      "sha256": "90ea475376b5ecd81b087104d6e225281c078b8a4b97270ad359bcbe96dfab56",
+      "size": 403608
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-4.png",
+      "sha256": "c620661f0fb71e5131256112917d56e8a908d978638a3ebdc9e7687bae472aea",
+      "size": 419901
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-5.png",
+      "sha256": "d35bb53dbaa3f44deddceb7f3026fd3270fde585b8d7577e6b7b2c4feba6fd30",
+      "size": 402773
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-6.png",
+      "sha256": "151c74e77d9a38c813f43fabe38cdfc9126ab189c905e4a373077837a2b67fe2",
+      "size": 360893
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-7.png",
+      "sha256": "d2af37c460cf88bc5e6145b1076b3170d309c7814e4a9be9c0b63d4c33185432",
+      "size": 494829
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-8.png",
+      "sha256": "a39d1bdd44af14a6ec610274de32633e97b72018bca1aa712f451831dd4d8cf0",
+      "size": 261672
+    },
+    {
+      "path": "build\\diploma-chapter1-no-equivalent-20261130\\render-chapter\\page-9.png",
+      "sha256": "862abecfe2c77e2517f0167a1aae366e7499b59239a44fa2b7a7cdb0c4cafcb0",
+      "size": 412628
+    }
+  ]
+}

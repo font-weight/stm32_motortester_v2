@@ -11,6 +11,8 @@ from motortester.stream_model import StreamBlock, StreamIdentity
 from motortester.stream_wire import BATCH1024_REVISION
 from motortester.v2.ringdown import (
     MAX_RINGDOWN_SAMPLES, analyze_ringdown, read_ringdown, suggest_ringdown)
+from motortester.v2.ringdown_detection import detect_damped_tails
+from motortester.v2.ringdown_examples import sample_codes
 
 
 def damped(fs=50_000, *, frequency=2500., tau=.0012, duration=.008,
@@ -143,6 +145,87 @@ class RingdownTests(unittest.TestCase):
                                      separated_tails.end_sample_index)
         self.assertFalse(ambiguous.available)
         self.assertIn('несколько', ambiguous.reason)
+
+
+class RingdownDetectionTests(unittest.TestCase):
+    @staticmethod
+    def reader_events(frames, fs, bits):
+        reader = Reader(tuple(code for frame in frames for code in frame), fs, bits)
+        events = []
+        offset = reader.first_sample_index
+        for ordinal, frame in enumerate(frames):
+            events.append(NS(ordinal=ordinal, start_index=offset, trigger_index=offset + round(fs * .0005)))
+            offset += len(frame)
+        return reader, events
+
+    def test_auto_detection_requires_raw_decay_and_recurrence(self):
+        for fs, bits in ((50_000, 12), (100_000, 12), (150_000, 10)):
+            step = 4 if bits == 10 else 1
+            with self.subTest(fs=fs):
+                positive, _ = sample_codes(fs=fs, step=step)
+                negative, _ = sample_codes(fs=fs, step=step, kind='sustained')
+                reader, events = self.reader_events([positive] * 6, fs, bits)
+                result = detect_damped_tails(reader, events)
+                self.assertTrue(result.detected)
+                self.assertEqual(len(result.matches), 6)
+                for tail in result.matches:
+                    self.assertTrue(all(reader.samples[at - reader.first_sample_index] == code
+                                        for at, code in tail.peaks))
+                reader, events = self.reader_events([negative] * 6, fs, bits)
+                self.assertFalse(detect_damped_tails(reader, events).detected)
+                reader, events = self.reader_events([positive] + [negative] * 5, fs, bits)
+                self.assertFalse(detect_damped_tails(reader, events).detected)
+                self.assertTrue(detect_damped_tails(reader, events[:1], single_frame=True).detected)
+
+    def test_checks_every_indexed_frame_including_short_late_and_already_triggered_tails(self):
+        fs = 150_000
+
+        def short_swing(at):
+            signal = np.full(1500, 2200.)
+            signal[75:79] = 900
+            signal[79:at] = 2132
+            time = np.arange(len(signal) - at) / fs
+            signal[at:] = 2164 - 80 * np.exp(-time / .000070) * np.cos(2 * np.pi * 7600 * time)
+            return tuple(map(int, 4 * np.rint(signal / 4)))
+
+        short, late = short_swing(350), short_swing(530)
+        reader, events = self.reader_events([short] * 258 + [late, short], fs, 10)
+        events[-1].trigger_index = events[-1].start_index + 351
+        report = detect_damped_tails(reader, events)
+        self.assertEqual((report.total, report.checked, report.candidates, len(report.matches)),
+                         (260, 260, 260, 258))
+        self.assertTrue(all(frame.tail is not None for frame in report.frames))
+        for event, expected in zip((events[0], *events[-2:]), (275, 455, -1)):
+            tail = report.frame_at(event.trigger_index).tail
+            self.assertAlmostEqual(tail.delay_samples, expected, delta=2)
+            self.assertTrue(3 <= len(tail.peaks) <= 4)
+            self.assertTrue(all(reader.samples[at - reader.first_sample_index] == code for at, code in tail.peaks))
+        checks = iter((False, True))
+        self.assertIsNone(detect_damped_tails(reader, events, stop_requested=lambda: next(checks)))
+
+    def test_auto_detection_rejects_range_edges_gaps_and_colored_noise(self):
+        fs = 150_000
+        frame, _ = sample_codes(fs=fs, step=4, kind='clipped')
+        reader, events = self.reader_events([frame], fs, 10)
+        clipped = detect_damped_tails(reader, events, single_frame=True)
+        self.assertEqual((clipped.checked, clipped.skipped), (0, 1))
+        reader.problem = 'gap'
+        with self.assertRaisesRegex(ValueError, 'пропуск'):
+            detect_damped_tails(reader, events)
+
+        # The initial spike and monotonic plateau return are real. Smooth,
+        # correlated fluctuations in the quiet part must not create evidence.
+        normal = np.full(1500, 2156.)
+        normal[75:81] = 800
+        normal[81:285] = 2096
+        kernel = np.hanning(9)[1:-1]
+        kernel /= np.linalg.norm(kernel)
+        rng = np.random.default_rng(6278)
+        frames = [tuple(int(x) for x in 4 * np.rint(
+            (normal + np.convolve(rng.normal(0, 7, len(normal) + len(kernel) - 1), kernel, 'valid')) / 4))
+                  for _ in range(60)]
+        reader, events = self.reader_events(frames, fs, 10)
+        self.assertEqual(detect_damped_tails(reader, events).candidates, 0)
 
 
 if __name__ == '__main__':

@@ -76,6 +76,7 @@ class ControllerStatus:
     can_retry_close: bool = False
     can_prepare: bool = False
     ready: bool = False
+    recording_search: tuple[EventConfig, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +230,7 @@ class StreamController:
         self._negotiation = None
         self._prepared = False
         self._revision = self._config_revision = 0
+        self._recording_search = None
         self._path = self._error = None
         self._faulted = False
         self._stop_issued = False
@@ -257,7 +259,8 @@ class StreamController:
         config.__post_init__()
         with self._lock:
             status = self._status
-            allowed = (status.can_connect if kind == "connect" else
+            allowed = (status.phase in ("preview", "recording") if kind == "search" else
+                       status.can_connect if kind == "connect" else
                        status.can_prepare if kind == "prepare" else
                        status.can_preview if kind == "preview" else status.can_record)
             if (not allowed or self._ordinary_inflight or self._command is not None or self._stop_requested or
@@ -321,6 +324,10 @@ class StreamController:
 
     def preview(self, *, event_config=None):
         return self._submit("preview", None, event_config)
+
+    def change_search(self, config):
+        """Replace the PC detector between raw blocks on the receiver thread."""
+        return self._submit("search", None, config)
 
     def record(self, path, *, event_config=None):
         # Only the selected pathname crosses the GUI boundary. No exists/stat,
@@ -551,6 +558,7 @@ class StreamController:
         self._config_revision += 1
         self._config = command.config
         self._path = command.path
+        self._recording_search = (self._config, self._config_revision) if self._path else None
         self._error = None
         self._stop_issued = False
         self._prepared = False
@@ -576,7 +584,14 @@ class StreamController:
 
     def _command_action(self, command, now):
         previous = None if self._bridge is None else self._bridge.snapshot()
-        if command.kind == "preview" and self._ready(previous):
+        if command.kind == "search":
+            if self._detector is not None and self._detector.status.outcome == "running":
+                self._config = command.config
+                self._config_revision += 1
+                self._detector = EventDetector(self._config, EVENT_CAPACITY, retention="recent",
+                                               initially_armed=False)
+                self._dirty = True
+        elif command.kind == "preview" and self._ready(previous):
             self._prepared = False
             if command.config != self._config:
                 self._config_revision += 1
@@ -590,6 +605,7 @@ class StreamController:
         elif command.kind == "record" and self._path is None and command.config == self._config:
             self._bridge.record(command.path, uuid.uuid4().hex, self._current_time())
             self._path = command.path
+            self._recording_search = (self._config, self._config_revision)
         else:
             raise StreamError("Attempt active, configuration changed or restart blocked")
 
@@ -659,6 +675,9 @@ class StreamController:
                 now - self._last_display_ms < DISPLAY_INTERVAL_MS or
                 (not self._dirty and view == self._last_view and sink == self._last_sink)):
             return
+        detector_status = self._detector.status
+        if detector_status.processed_until is None:
+            return  # First block after a live configuration change is still pending.
         raw_first = self._ring_end - self._ring_count
         position = (raw_first % RECENT_SAMPLES) * 2
         count = self._ring_count * 2
@@ -672,7 +691,7 @@ class StreamController:
         flags = () if snap.endpoint_first_fault is None else (snap.endpoint_first_fault.code,)
         source = DisplayInput(self._revision, self._sequence, snap.identity, self._config,
             self._config_revision, self._source_first, self._ring_end, raw_first, raw,
-            self._detector.retained_events, self._detector.status, view, loss,
+            self._detector.retained_events, detector_status, view, loss,
             "reported_stopped" if terminal is not None else "unknown" if self._faulted else "running", flags)
         with self._lock:
             if self._close_requested or self._sink != sink:
@@ -814,7 +833,8 @@ class StreamController:
             peak_raw_items=self._peak_items, peak_raw_bytes=self._peak_bytes,
             raw_item_limit=self._limits.max_raw_items, raw_byte_limit=self._limits.max_raw_bytes,
             storage_raw_limit=self._storage_limits.max_raw_bytes,
-            can_connect=can_connect, serial=self._serial_status, can_prepare=can_prepare, ready=ready)
+            can_connect=can_connect, serial=self._serial_status, can_prepare=can_prepare, ready=ready,
+            recording_search=self._recording_search)
         with self._lock:
             self._status = status
             if self._command is None:
@@ -832,7 +852,7 @@ class StreamController:
         override. Deterministic callers inject a clock even in manual mode.
         The sole receiver must call this method.
         """
-        self._read_saturated = False
+        self._received_bytes = False
         self._owner(now_ms)
         with self._lock:
             close, stop = self._close_requested, self._stop_requested
@@ -906,7 +926,7 @@ class StreamController:
                      else self._peer.read(wire.MAX_INPUT_BYTES)) if self._serial_io_ready() else b"")
             if type(data) is not bytes or len(data) > wire.MAX_INPUT_BYTES:
                 raise ValueError("Byte peer exceeded bounded read contract")
-            self._read_saturated = len(data) == wire.MAX_INPUT_BYTES
+            self._received_bytes = bool(data)
         except Exception:
             now = self._current_time()
             self._observe(bridge.transport_fault(now), now)
@@ -970,22 +990,24 @@ class StreamController:
 
     def _receive_loop(self):
         try:
-            burst = 0
             while not self._finished.is_set():
                 self._wake.clear()
                 self.service(self._clock())
-                # A full bounded read may leave bytes queued at 200 kS/s. Do
-                # another owner iteration without the 1 ms idle poll delay;
-                # commands, deadlines and disk completions still run each time.
-                # At most eight full reads (4352 wire bytes) are drained before
-                # yielding to disk/display owners. Yielding on every packet is
-                # too slow on Windows; never yielding can starve disk syscalls
-                # when those calls release and reacquire Python's GIL.
-                burst = burst + 1 if self._read_saturated else 0
-                if burst >= 8:
-                    time.sleep(0)
-                    burst = 0
-                elif not self._read_saturated:
+                # Even a short read may be followed immediately by another USB
+                # packet. Each iteration still services commands and deadlines.
+                # The serial system calls already release the GIL. Yielding a
+                # Windows timeslice here can fill the driver receive queue.
+                if self._received_bytes:
+                    continue
+                snap = self._status.bridge
+                if snap and not snap.closed and snap.endpoint_state in (
+                        wire.State.STARTING, wire.State.STREAMING, wire.State.DRAINING):
+                    # On Windows Event.wait(.001) can take an entire timer tick
+                    # (~16 ms). CPython's short sleep uses a high-resolution
+                    # timer. A command posted during this sleep runs next poll.
+                    if not self._wake.is_set():
+                        time.sleep(OWNER_POLL_SECONDS)
+                else:
                     self._wake.wait(OWNER_POLL_SECONDS)
         except Exception as exc:
             self._error = "Receiver failed: " + type(exc).__name__

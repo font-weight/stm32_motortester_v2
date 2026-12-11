@@ -230,6 +230,47 @@ class ControllerTests(unittest.TestCase):
     def raw(self, recording):
         return b"".join(b.raw_u16le for b in recording.iter_raw())
 
+    def test_owner_drains_short_reads_then_polls_an_empty_active_stream(self):
+        c, peer = self.make(EncodedPeer(partitions=(32,)))
+        self.preview(c)
+        peer.data()
+        reads, pauses = [], []
+        read = peer.read
+        stopped = False
+
+        def read_fragment(maximum):
+            data = read(maximum)
+            reads.append(len(data))
+            if len(reads) >= 100:
+                c.close()
+            return data
+
+        def pause(kind, seconds):
+            nonlocal stopped
+            phase = c.snapshot().phase
+            if phase == "preview":
+                pauses.append((kind, seconds, reads[-1]))
+                if not reads[-1] and not stopped:
+                    c.stop()
+                    stopped = True
+            elif phase == "preview stopped":
+                c.close()
+
+        # Drive the real ownership loop deterministically. No OS scheduler or
+        # timer resolution is required to distinguish a wait from a yield.
+        with patch.object(peer, "read", read_fragment), \
+                patch.object(c._wake, "wait", side_effect=lambda timeout: pause("event", timeout)), \
+                patch.object(module.time, "sleep", side_effect=lambda delay: pause("sleep", delay)):
+            c._receive_loop()
+        self.assertTrue(stopped)
+        self.assertLess(len(reads), 100)
+        self.assertGreaterEqual(sum(n > 0 for n in reads), 8)
+        self.assertEqual(pauses, [("sleep", module.OWNER_POLL_SECONDS, 0)])
+        self.assertEqual(c.snapshot().validated_samples, 128)
+        self.assertEqual(sum(kind == 5 for kind, *_ in peer.commands), 1)
+        self.assertIsNotNone(c.snapshot().bridge.session.stop_acknowledgement)
+        self.assertTrue(c.join(0))
+
     def test_direct_record_actual_start_ack_and_saved_fresh_reader(self):
         c, p = self.make()
         p.auto_start = False

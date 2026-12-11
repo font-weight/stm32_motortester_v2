@@ -1,0 +1,28 @@
+{
+  "method": "Two post-close SWD HOTPLUG reads of 224 bytes at 0x20002F1C. First ST-Link dump succeeded before wrapper console encoding error; second dump invoked separately.",
+  "finished_utc": "2026-11-23T14:40:03.114507+00:00",
+  "equal": true,
+  "expected_identity": {
+    "session_id": "wire-0.3:5a1875923377b497",
+    "generation": 3,
+    "config_id": 1,
+    "nominal_fs_hz": 50000,
+    "origin": "device",
+    "protocol_revision": "0.3-modes-20261024",
+    "firmware_version": "build:5632534e",
+    "application_version": "v2-serial-unknown-accounting:physical",
+    "acquisition_mode": 1,
+    "source_adc_bits": 12,
+    "retained_bits": 12,
+    "discarded_lsb": 0,
+    "wire_sample_encoding": "u16le",
+    "normalization": "identity",
+    "quantization": "none",
+    "stored_sample_encoding": "u16le",
+    "stored_code_domain": "adc12"
+  },
+  "sha256": {
+    "first.bin": "3abd219a49fa92b28d8eb8218fb841b0c28e3fc3db16417e285cbba6ff8d4b68",
+    "second.bin": "3abd219a49fa92b28d8eb8218fb841b0c28e3fc3db16417e285cbba6ff8d4b68"
+  }
+}

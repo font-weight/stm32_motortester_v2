@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / 'host/tools/decode_usb_gate.py'
 PROGRESS = ROOT / 'host/tools/decode_stream_progress.py'
 ARCHIVED_SL = ROOT / 'docs/verification/v2-postcopy-handoff/production-01/build/v6s-native-01'
-SL, SM, SN, SO = 0x5632534C, 0x5632534D, 0x5632534E, 0x5632534F
+SL, SM, SN, SO, SP, SQ, SR = 0x5632534C, 0x5632534D, 0x5632534E, 0x5632534F, 0x56325350, 0x56325351, 0x56325352
 ORIGIN = 'SYNTHETIC_DERIVATION_OF_ACTUAL_SL_FIXTURE_NOT_ACTUAL_SN_EXECUTION'
 spec = importlib.util.spec_from_file_location('collect_gate_decoder', GATE)
 decoder = importlib.util.module_from_spec(spec)
@@ -79,10 +79,10 @@ def main():
         for source in (Path(__file__), GATE, PROGRESS):
             read(source)
         progress = decoder.progress_decoder
-        need(decoder.BUILD == 0x5632534B and decoder.SUPPORTED_BUILDS == (0x5632534B, SL, SN),
+        need(decoder.BUILD == 0x5632534B and decoder.SUPPORTED_BUILDS == (0x5632534B, SL, SN, SO, SP, SQ, SR),
              'Gate default or historical build allowlist changed')
         need(progress.BUILD == 0x56325347 and progress.decode.__defaults__ == (0x56325347,)
-             and progress.SUPPORTED_BUILDS == tuple(range(0x56325347, SL + 1)) + (SN,),
+             and progress.SUPPORTED_BUILDS == tuple(range(0x56325347, SL + 1)) + (SN, SO, SP, SQ, SR),
              'Progress default or historical build allowlist changed')
 
         raw = {name: read(ARCHIVED_SL / ('actual-' + name + '.bin'), size)
@@ -146,8 +146,8 @@ def main():
                                 generation=fields[6], nonce_low=fields[32], nonce_high=fields[33]),
                     'exact_candidate': {'image_bin_sha256': image}}
 
-        def decode(legacy, expected, image):
-            return decoder.decode(raw['gate'], raw['gate'], raw['progress'], raw['progress'],
+        def decode(legacy, expected, image, progress_raw=raw['progress']):
+            return decoder.decode(raw['gate'], raw['gate'], progress_raw, progress_raw,
                                   legacy, nonce, generation, image, expected)
 
         sl, sn = binding(raw['legacy'], sl_image), binding(derived, sha(image_raw))
@@ -164,7 +164,50 @@ def main():
         reject('SL_not_SN', decode(sl, SN, sl_image))
         reject('SN_not_SL', decode(sn, SL, sha(image_raw)))
         reject('SN_foreign_image', decode(sn, SN, '0' * 64))
-        for unsupported in (SM, SO):
+        # A supplied SO identity is a fixture here. The 24/64-byte banks have no build word.
+        so_bytes = raw['legacy'][:12] + struct.pack('<I', SO) + raw['legacy'][16:]
+        so_fixture_image = sha(b'synthetic SO image identity for decoder test')
+        so = binding(so_bytes, so_fixture_image)
+        so['origin'] = 'SYNTHETIC_SO_IDENTITY_NOT_PHYSICAL'
+        so_value = decode(so, SO, so_fixture_image)
+        need(so_value['accepted_frozen_record'] and not so_value['errors']
+             and so_value['paired_progress']['accepted_frozen_record'], 'Synthetic SO admission')
+        report['checks'].append({'case': 'SO_synthetic_identity', 'kind': 'valid_with_limits'})
+        reject('SN_not_SO', decode(sn, SO, sha(image_raw)), 'paired_progress_session_image_binding_invalid')
+        reject('SO_not_SN', decode(so, SN, so_fixture_image), 'paired_progress_session_image_binding_invalid')
+        sp_image = sha(b'synthetic SP image identity for decoder test')
+        sp = binding(raw['legacy'][:12] + struct.pack('<I', SP) + raw['legacy'][16:], sp_image)
+        sp['origin'] = 'SYNTHETIC_SP_IDENTITY_NOT_PHYSICAL'
+        reject('SO_not_SP', decode(so, SP, so_fixture_image), 'paired_progress_session_image_binding_invalid')
+        reject('SP_not_SO', decode(sp, SO, sp_image), 'paired_progress_session_image_binding_invalid')
+        sq_image = sha(b'synthetic SQ image identity for decoder test')
+        sq = binding(raw['legacy'][:12] + struct.pack('<I', SQ) + raw['legacy'][16:], sq_image)
+        sq['origin'] = 'SYNTHETIC_SQ_IDENTITY_NOT_PHYSICAL'
+        reject('SP_not_SQ', decode(sp, SQ, sp_image), 'paired_progress_session_image_binding_invalid')
+        reject('SQ_not_SP', decode(sq, SP, sq_image), 'paired_progress_session_image_binding_invalid')
+        reject('SQ_wrong_image', decode(sq, SQ, sp_image), 'paired_progress_session_image_binding_invalid')
+        sr_image = sha(b'synthetic SR image identity for decoder test')
+        sr = binding(raw['legacy'][:12] + struct.pack('<I', SR) + raw['legacy'][16:], sr_image)
+        sr['origin'] = 'SYNTHETIC_SR_IDENTITY_NOT_PHYSICAL'
+        reject('SQ_not_SR', decode(sq, SR, sq_image), 'paired_progress_session_image_binding_invalid')
+        reject('SR_not_SQ', decode(sr, SQ, sr_image), 'paired_progress_session_image_binding_invalid')
+        reject('SR_wrong_image', decode(sr, SR, sq_image), 'paired_progress_session_image_binding_invalid')
+        fields = dict(zip(progress.FIELDS, progress.LAYOUT.unpack(raw['progress'])))
+        for used in (8, 9, 16, 17):
+            fields['queue_used'] = used
+            progress_raw = progress.LAYOUT.pack(*(fields[key] for key in progress.FIELDS))
+            for build_id, legacy, image, capacity in (
+                    (SO, so, so_fixture_image, 8), (SP, sp, sp_image, 16),
+                    (SQ, sq, sq_image, 16), (SR, sr, sr_image, 16)):
+                value = decode(legacy, build_id, image, progress_raw)
+                label = f'{build_id:08x}_queue_{used}'
+                if used <= capacity:
+                    need(value['accepted_frozen_record'] and not value['errors'], (label, value))
+                    report['checks'].append({'case': label, 'kind': 'valid_with_limits'})
+                else:
+                    need('core_snapshot_out_of_range' in value['paired_progress']['errors'], label)
+                    reject(label, value)
+        for unsupported in (SM, 0x56325353):
             reject(f'gate_unsupported_{unsupported:08x}', decode(sn, unsupported, sha(image_raw)), 'unsupported_expected_gate_build')
             value = progress.decode(raw['progress'], raw['progress'], sn, nonce, generation, sha(image_raw), unsupported)
             reject(f'progress_unsupported_{unsupported:08x}', value, 'unsupported_expected_build')

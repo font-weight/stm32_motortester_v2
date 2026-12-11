@@ -61,7 +61,7 @@ class Dial(QtWidgets.QDial):
 class Knob(QtWidgets.QWidget):
     changed = QtCore.Signal(float)
 
-    def __init__(self, title, low, high, value, step, suffix, *, logarithmic=False):
+    def __init__(self, title, low, high, value, step, suffix, *, logarithmic=False, compact=False):
         super().__init__()
         self.low, self.high, self.logarithmic = low, high, logarithmic
         self.factor, self.suffix, self.step = 1.0, suffix, step
@@ -74,6 +74,9 @@ class Knob(QtWidgets.QWidget):
         self.dial = Dial()
         self.dial.setAccessibleName(title)
         layout.addWidget(self.dial, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter)
+        if compact:
+            label.hide()
+            self.dial.hide()
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(0)
         self.minus = QtWidgets.QPushButton("−")

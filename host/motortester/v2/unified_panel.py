@@ -4,18 +4,23 @@ Selecting a device negotiates its actual capabilities without starting ADC.
 The initial inert peer has no source; synthetic data require an explicit
 Service action. A new owner is created only after the old owner has settled.
 """
-from dataclasses import replace
+from dataclasses import asdict, replace
+import json
 
 from PySide6 import QtCore, QtWidgets
 
 from .input import UNKNOWN_PROFILE
 from .stream_device import SerialStreamSelection, StreamContext, StreamDeviceBridge
 from .stream_ui import StreamDialog
+from .stream_search import validate_config
+from ..stream_view import EventConfig
 
 
 class UnifiedStreamPanel(StreamDialog):
     def __init__(self, parent=None, *, context=StreamContext(),
-                 bridge_factory=StreamDeviceBridge, acquire_serial=None, release_serial=None):
+                 bridge_factory=StreamDeviceBridge, acquire_serial=None, release_serial=None, search_settings=None):
+        self._search_settings = search_settings
+        self._live_searches = {}
         self.demo_enabled = False
         self._next_demo = False
         self._next_demo_profile = None
@@ -32,6 +37,14 @@ class UnifiedStreamPanel(StreamDialog):
         self.connect_button.clicked.connect(self.connect_device)
         self.disconnect_button = QtWidgets.QPushButton('Отключить', self)
         self.disconnect_button.clicked.connect(self.disconnect_device)
+        self.close_file_button = QtWidgets.QPushButton('Закрыть запись', self)
+        self.close_file_button.setToolTip('Закрыть просмотр и вернуться к параметрам живого потока.')
+        self.close_file_button.clicked.connect(self.close_file)
+        self.file_title = QtWidgets.QLabel()
+        self.file_title.setStyleSheet('font-size: 16px; font-weight: 600; color: #d0e7ef;')
+        self.file_title.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.file_title.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
+                                      QtWidgets.QSizePolicy.Policy.Preferred)
         self.rate_combo = QtWidgets.QComboBox(self)
         for rate, bits in ((50_000, 12), (100_000, 12), (150_000, 10)):
             self.rate_combo.addItem(f'{rate // 1000} тыс. отсчётов/с · {bits} бит', rate)
@@ -77,6 +90,10 @@ class UnifiedStreamPanel(StreamDialog):
                        self.pause_button, self.open_button):
             toolbar.addWidget(button)
             button.show()
+        toolbar.addWidget(self.file_title, 1)
+        toolbar.addWidget(self.close_file_button)
+        self.file_title.hide()
+        self.close_file_button.hide()
         layout.addLayout(toolbar)
         visible(self.state_label)
         visible(self.quality)
@@ -105,9 +122,23 @@ class UnifiedStreamPanel(StreamDialog):
         content_layout.removeWidget(self.viewer.navigation_label)
         content_layout.removeWidget(self.viewer.view_mode_label)
         navigation = QtWidgets.QHBoxLayout()
+        self.viewer.navigation_label.setWordWrap(False)
+        self.viewer.view_mode_label.setWordWrap(False)
         navigation.addWidget(self.viewer.navigation_label, 1)
         navigation.addWidget(self.viewer.view_mode_label)
+        self.smoothing = QtWidgets.QCheckBox('Сгладить график')
+        self.smoothing.setToolTip(
+            'Каждая точка линии берётся как медиана трёх соседних отсчётов. '
+            'Короткий пик может исчезнуть. Снимите галочку, чтобы увидеть исходный график. '
+            'Запись, измерения и поиск событий используют исходные отсчёты.')
+        self.smoothing.toggled.connect(self.viewer.set_display_smoothing)
+        navigation.addWidget(self.smoothing)
         content_layout.insertLayout(nav_index, navigation)
+        self.smoothing_notice = QtWidgets.QLabel()
+        self.smoothing_notice.setWordWrap(True)
+        self.smoothing_notice.hide()
+        self.viewer.display_filter_notice.connect(self._show_smoothing_notice)
+        content_layout.insertWidget(nav_index + 1, self.smoothing_notice)
         visible(self.measurement_label)
         self.measurement_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
                                             QtWidgets.QSizePolicy.Policy.Minimum)
@@ -140,6 +171,10 @@ class UnifiedStreamPanel(StreamDialog):
         layout.addWidget(self.file_label)
         self._details(False)
         self._refresh_input_display()
+
+    def _show_smoothing_notice(self, message):
+        self.smoothing_notice.setText(message)
+        self.smoothing_notice.setVisible(bool(message))
 
     def _ringdown_visibility(self, enabled):
         # This optional analysis replaces the generic numerical readouts while
@@ -251,6 +286,47 @@ class UnifiedStreamPanel(StreamDialog):
     def can_select_connection(self):
         return self.can_change_source()
 
+    def search_editable(self):
+        return (self._opening or self.selection is not None or self.demo_enabled) and super().search_editable()
+
+    def _search_key(self, demo, basis):
+        return f"event_search/{'demo' if demo else 'stm32'}/{basis[0]}_{basis[1]}"
+
+    def remember_search(self, config, basis, *, demo=False):
+        key = self._search_key(demo, basis)
+        self._live_searches[key] = config
+        if self._search_settings is not None:
+            self._search_settings.setValue(key, json.dumps(asdict(config)))
+
+    def _remembered_search(self, demo, basis):
+        key = self._search_key(demo, basis)
+        if key in self._live_searches:
+            return self._live_searches[key]
+        if self._search_settings is not None:
+            try:
+                value = self._search_settings.value(key)
+                if value:
+                    return validate_config(EventConfig(**json.loads(value)), *basis)
+            except (ValueError, TypeError):
+                pass
+        return None
+
+    def apply_search(self, config):
+        if not super().apply_search(config):
+            return False
+        if not self._opening and (self.demo_enabled or self.bridge.connection is not None):
+            self.remember_search(config, self.search_basis(), demo=self.demo_enabled)
+        return True
+
+    def _device_ready(self):
+        connection = self.bridge.connection
+        caps = connection.observed_caps
+        basis = caps[4], caps[8] if connection.protocol_revision == '0.3' else 12
+        config = self._remembered_search(False, basis)
+        if config is not None:
+            self._reconnect_search = config, basis
+        super()._device_ready()
+
     def connect_selection(self, selection):
         if type(selection) is not SerialStreamSelection:
             raise ValueError('Требуется выбранный COM-порт и частота приёма')
@@ -323,6 +399,13 @@ class UnifiedStreamPanel(StreamDialog):
         self._reconnecting = False
         self._return_to_device = not self.demo_enabled
         if self.demo_enabled:
+            self._opening = False
+            self.archive = self.verified_context = None
+            self._file_search_config = None
+            config = self._remembered_search(True, (50_000, 12))
+            if config is not None:
+                self.bridge.set_search_config(config)
+            self.search_changed.emit()
             self.raw_view.setChecked(True)
             self._live_notice = 'ДЕМО · искусственные исходные коды АЦП; напряжение CH1 не измеряется.'
             self.start_live()
@@ -352,6 +435,21 @@ class UnifiedStreamPanel(StreamDialog):
             return False
         return super().open_dialog()
 
+    def close_file(self):
+        if not self._opening or self._closing or self.busy:
+            return False
+        self._opening = False
+        self.archive = self.verified_context = None
+        self._file_search_config = None
+        self._file_search_revision = 0
+        self.search_message = ""
+        self.viewer._reset_source()
+        self._heading(self.bridge.context)
+        self.quality.setText('Запись закрыта. Настройки живого потока восстановлены.')
+        self.error_label.clear()
+        self._state(self.bridge.state)
+        return True
+
     def open_path(self, path):
         status = self.bridge.state
         if self.capture.dirty:
@@ -359,6 +457,8 @@ class UnifiedStreamPanel(StreamDialog):
             return False
         if not self.can_change_source():
             return False
+        if not self._opening and self.search_editable() and self.prepare_search is not None:
+            self.prepare_search()
         if status.ready and status.can_preview and not status.can_open:
             # READY owns an open COM but has not started acquisition. Closing
             # that handle does not discard samples and needs no artificial
@@ -393,6 +493,21 @@ class UnifiedStreamPanel(StreamDialog):
                 and self.can_change_source()):
             self.open_button.setEnabled(True)
         if self._assembled:
+            self.close_file_button.setVisible(self._opening)
+            self.close_file_button.setEnabled(not self.busy and not self._closing)
+            path = getattr(self.archive, 'path', None)
+            title = ('Читаем запись…' if self.archive is None and self.busy else
+                     path.name if path is not None else 'Просмотр записи')
+            if self.archive is not None:
+                rate, bits = self.search_basis()
+                title += f' · {rate // 1000} тыс. отсчётов/с · {bits} бит'
+            self.file_title.setText(title if self._opening else '')
+            self.file_title.setVisible(self._opening)
+            self.state_label.setVisible(not self._opening or self.details.isChecked())
+            self.capture.setVisible(not self._opening or self.capture.shot is not None)
+            for button in (self.live_button, self.record_button, self.stop_button, self.pause_button):
+                button.setVisible(not self._opening)
+            self.viewer.follow_button.setText('К концу записи' if self._opening else 'К живому')
             self._compact_notes()
         if self.selection is None and not self.demo_enabled:
             self.live_button.setEnabled(False)

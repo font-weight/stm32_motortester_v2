@@ -1,0 +1,64 @@
+--- a/v2/platform/adc_timer_dma.c
++++ b/v2/platform/adc_timer_dma.c
+@@ -647,28 +647,17 @@
+         fault == MT_ADC_DMA_FAULT_NONE ? MT_ADC_DMA_FAULT_DEADLINE : fault);
+ }
+ 
+-mt_adc_dma_result_t mt_adc_dma_stop_snapshot(mt_adc_dma_t *d,
+-                                           mt_adc_dma_stop_snapshot_t *out)
+-{
+-    mt_adc_dma_result_t result;
+-    uint32_t i;
+-    if (!valid(d) || !d->stream_mode || out == NULL) return MT_ADC_DMA_BAD_ARGUMENT;
+-    *out = (mt_adc_dma_stop_snapshot_t){0};
+-    result = mt_adc_dma_stop(d);
+-    out->hardware_off = result == MT_ADC_DMA_OK;
+-    out->first_fault = d->first_fault;
+-    if (!out->hardware_off || !d->stop_captured || !d->stop_dma_known) return result;
+-    barrier();
+-    for (i = 0u; i < d->stop_count; ++i) {
+-        uint16_t sample = d->dma_samples[(d->stop_offset + i) % MT_ADC_DMA_SAMPLES];
+-        if (sample > 4095u) {
++mt_adc_dma_result_t mt_adc_dma_freeze_ring(mt_adc_dma_t *d)
++{
++    if (!valid(d) || !d->stream_mode) return MT_ADC_DMA_BAD_ARGUMENT;
++    mt_adc_dma_result_t result = mt_adc_dma_stop(d);
++    if (result != MT_ADC_DMA_OK || !d->stop_captured || !d->stop_dma_known) return result;
++    barrier();
++    for (uint32_t i = 0; i < d->stop_count; ++i) {
++        if (d->dma_samples[(d->stop_offset + i) % MT_ADC_DMA_SAMPLES] > 4095u) {
+             invalidate_history(d, MT_ADC_DMA_FAULT_TRANSFER);
+-            *out = (mt_adc_dma_stop_snapshot_t){0};
+-            out->hardware_off = true;
+-            out->first_fault = d->first_fault;
+             return MT_ADC_DMA_OK;
+         }
+-        out->samples[i] = sample;
+     }
+     barrier();
+     if (!hardware_off(d)) {
+@@ -676,10 +665,22 @@
+         d->owns_peripherals = true;
+         d->state = MT_ADC_DMA_FAULTED;
+         d->fault = MT_ADC_DMA_FAULT_STOP;
+-        *out = (mt_adc_dma_stop_snapshot_t){0};
+-        out->first_fault = d->first_fault;
+         return MT_ADC_DMA_ERROR;
+     }
++    return MT_ADC_DMA_OK;
++}
++
++mt_adc_dma_result_t mt_adc_dma_stop_snapshot(mt_adc_dma_t *d,
++                                            mt_adc_dma_stop_snapshot_t *out)
++{
++    if (!valid(d) || !d->stream_mode || !out) return MT_ADC_DMA_BAD_ARGUMENT;
++    *out = (mt_adc_dma_stop_snapshot_t){0};
++    mt_adc_dma_result_t result = mt_adc_dma_freeze_ring(d);
++    out->hardware_off = result == MT_ADC_DMA_OK;
++    out->first_fault = d->first_fault;
++    if (!out->hardware_off || !d->stop_captured || !d->stop_dma_known) return result;
++    for (uint32_t i = 0; i < d->stop_count; ++i)
++        out->samples[i] = d->dma_samples[(d->stop_offset + i) % MT_ADC_DMA_SAMPLES];
+     out->first_sample_index = d->stop_first_index;
+     out->dma_end = d->stop_dma_end;
+     out->count = d->stop_count;

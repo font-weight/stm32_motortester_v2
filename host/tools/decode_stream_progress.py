@@ -1,4 +1,4 @@
-"""Decode saved SG/SH/SI/SJ/SK/SL/SN progress-v1 evidence. Never opens COM, SWD or a GUI.
+"""Decode saved SG/SH/SI/SJ/SK/SL/SN/SO/SP/SQ/SR progress-v1 evidence. Never opens COM, SWD or a GUI.
 
 The 64-byte bank measures FIFO acceptance, not delivered samples. Its identity
 must match the independently decoded legacy136 and an explicitly pinned image.
@@ -11,7 +11,12 @@ import stat
 import struct
 
 BUILD = 0x56325347
-SUPPORTED_BUILDS = (BUILD, 0x56325348, 0x56325349, 0x5632534A, 0x5632534B, 0x5632534C, 0x5632534E)
+SP_BUILD = 0x56325350
+SQ_BUILD = 0x56325351
+SR_BUILD = 0x56325352
+QUEUE16_BUILDS = (SP_BUILD, SQ_BUILD, SR_BUILD)
+SUPPORTED_BUILDS = (BUILD, 0x56325348, 0x56325349, 0x5632534A, 0x5632534B, 0x5632534C,
+                    0x5632534E, 0x5632534F) + QUEUE16_BUILDS
 MAGIC = 0x4D544E31
 CAP = 18_000_000
 FIELDS = """magic flags generation nonce_low nonce_high begin_cycle end_cycle
@@ -82,8 +87,11 @@ def decode(first, second, legacy, nonce, generation, image_sha256, expected_buil
     out['expected_build'] = f'0x{expected_build:08x}'
     out['declared_image_sha256'] = image_sha256
     if has(9):
+        # SP/SQ/SR hold 16 blocks in every acquisition mode. The SP observer can
+        # omit the snapshot above 8; a missing value stays unknown below.
+        queue_capacity = 16 if expected_build in QUEUE16_BUILDS else 8
         if not (d['tx_offset'] <= d['tx_length'] <= 1335 and d['stage_count'] <= 1024
-                and d['stage_phase'] in PHASES and d['queue_used'] <= 8):
+                and d['stage_phase'] in PHASES and d['queue_used'] <= queue_capacity):
             errors.append('core_snapshot_out_of_range')
         out['core_snapshot'] = {name: d[name] for name in
                                 ('tx_offset', 'tx_length', 'stage_count', 'queue_used')}

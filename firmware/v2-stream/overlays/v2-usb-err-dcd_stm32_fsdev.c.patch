@@ -1,0 +1,25 @@
+--- a/dcd_stm32_fsdev.c
++++ b/dcd_stm32_fsdev.c
+@@ -170,7 +170,8 @@
+   /* Same short-circuit hardware expression, first evaluated false only. */
+   return mt_gate_condition(decision,initial,can) &&
+       mt_gate_condition(decision,MT_G_HOLD_BUDGET,left!=0u) &&
+-      mt_gate_condition(decision,MT_G_HOLD_LIFECYCLE,!(int_status&(U_ISTR_RESET|U_ISTR_PMAOVR|U_ISTR_SUSP|U_ISTR_WKUP|U_ISTR_ERR))) &&
++      mt_gate_condition(decision,MT_G_HOLD_LIFECYCLE,!(int_status&(U_ISTR_RESET|U_ISTR_PMAOVR|U_ISTR_SUSP|U_ISTR_WKUP))) &&
++      mt_gate_condition(decision,MT_G_HOLD_STATUS,!(int_status&U_ISTR_ERR)) &&
+       mt_gate_condition(decision,MT_G_HOLD_STATUS,!(FSDEV_REG->ISTR&(U_ISTR_DIR|U_ISTR_ERR))) &&
+       mt_gate_condition(decision,MT_G_HOLD_LIFECYCLE,!mt_usb_fsdev_lifecycle_pending()) &&
+       mt_gate_time(decision,age) &&
+@@ -518,6 +519,12 @@
+   mt_gate_invalidate(0u); /* R_GATE_ISR_ENTRY */
+ #endif
+   uint32_t int_status = FSDEV_REG->ISTR;
++  /* RM0008 USB_ISTR. ERR latches even with ERRM masked. Acknowledge only
++   * the observed transport error (rc_w0). This interrupt's saved status
++   * still inhibits its burst. The late read catches a new transport error. */
++  if (int_status & U_ISTR_ERR) {
++    FSDEV_REG->ISTR = (fsdev_bus_t)~U_ISTR_ERR;
++  }
+   if(int_status&(U_ISTR_RESET|U_ISTR_PMAOVR|U_ISTR_SUSP|U_ISTR_WKUP))
+     mt_gate_invalidate(1u); /* R_GATE_LIFECYCLE */
+ 

@@ -2,7 +2,9 @@
 from dataclasses import asdict, dataclass
 import math
 
-from ..stream_view import EventConfig, DETECTOR_VERSION
+import numpy as np
+
+from ..stream_view import EventConfig, EventDetector, DETECTOR_VERSION
 from ..stream_wire import SUPPORTED_SAMPLE_RATES
 
 
@@ -77,3 +79,68 @@ def describe(config, fs):
             f"до {ms(config.pre_samples)} мс; хвост {ms(config.post_samples)} мс "
             f"после {ms(config.baseline_samples)} мс возврата; "
             f"предел {ms(config.max_event_samples)} мс; пауза {ms(config.holdoff_samples)} мс.")
+
+
+def suggest_pulse_search(reader):
+    """Choose a fixed Schmitt threshold from repeated excursions in verified raw.
+
+    Sample several parts of a long file. Keep windows separate so a discontinuity
+    between two excerpts can never create a candidate pulse. A single extreme
+    cannot define the level. Returned vertical bounds are in canonical ADC codes.
+    """
+    fs, bits = reader.identity.nominal_fs_hz, reader.identity.retained_bits
+    first, end = reader.first_sample_index, reader.end_sample_index
+    block = round(fs * .005)
+    length = min(end - first, 5 * round(fs * .2))
+    if length < block * 6:
+        raise ValueError("Мало данных. Дождитесь нескольких импульсов и повторите подбор.")
+    segments = 1 if end - first <= length else 5
+    width = length // segments
+    windows = []
+    excerpts = []
+    stride = (end - first - width) // max(1, segments - 1)
+    for part in range(segments):
+        start = first + part * stride
+        blocks = tuple(reader.iter_raw(start, start + width))
+        excerpts.append(blocks)
+        raw = b''.join(b.raw_u16le for b in blocks)
+        codes = np.frombuffer(raw, dtype='<u2')
+        windows.append(codes[:len(codes) // block * block].reshape(-1, block))
+    rows = np.concatenate(windows)
+    baseline = float(np.median(rows))
+    step = 4 if bits == 10 else 1
+    deviation = float(np.median(np.abs(rows - baseline)))
+    floor = max(12, 6 * step, 8 * deviation)
+    rank = max(3, math.ceil(len(rows) * .04))
+    peaks = (baseline - rows.min(axis=1), rows.max(axis=1) - baseline)
+    down, up = (float(np.partition(p, -rank)[-rank]) for p in peaks)
+    falling = down > up
+    height = max(down, up)
+    weak = "Повторяющиеся импульсы слабо выделяются на фоне. Повторите подбор при сигнале или задайте порог вручную."
+    if height < 2 * floor:
+        raise ValueError(weak)
+    sign = -1 if falling else 1
+    # Limit the departure when many large peaks coexist with weaker pulses.
+    # In a quiet ADC12 trace the cap is 64 codes, about 1.6% of full scale.
+    departure = max(floor, min(height * .30, max(64, 3 * floor)))
+    trigger = round((baseline + sign * departure) / step) * step
+    release = round((baseline + sign * (departure / 3)) / step) * step
+    config = make_config(fs=fs, retained_bits=bits, threshold=trigger,
+                         hysteresis=abs(trigger - release), falling=falling,
+                         holdoff_ms=2, window_ms=10, pre_percent=20, post_ms=3)
+    # A single long excursion can fill many 5 ms windows. Confirm separate
+    # starts with the same detector used for frames. Each excerpt needs its
+    # own initial quiet sample, so a cut in a pulse cannot count as an edge.
+    remaining = 3
+    for blocks in excerpts:
+        detector = EventDetector(config, remaining, initially_armed=False)
+        for raw_block in blocks:
+            if detector.feed(raw_block).indexed_events >= remaining:
+                break
+        remaining -= detector.status.indexed_events
+        if not remaining:
+            break
+    if remaining:
+        raise ValueError("Нужно хотя бы три повторяющихся импульса. Дождитесь сигнала или задайте порог вручную.")
+    margin = .15 * (down + up)
+    return config, (baseline - down - margin, baseline + up + margin)
